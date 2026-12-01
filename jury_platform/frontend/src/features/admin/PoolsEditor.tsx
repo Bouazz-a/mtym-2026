@@ -16,7 +16,7 @@ import {
   teamsOf as teamsOfRow,
   type Role,
 } from "@/lib/services/poolDraft";
-import type { GridPassage, Passage, PoolDetails, PoolGrid, Team } from "@/types";
+import type { GridPassage, Passage, PassageDetails, PoolDetails, PoolGrid, Team } from "@/types";
 import { slotTime } from "@/utils/schedule";
 import { choiceRank, hasFinalReport, ordinal } from "@/utils/teams";
 import { repeatedDuos } from "@/utils/duos";
@@ -36,6 +36,7 @@ export function PoolCard({
   teamById,
   editing = false,
   onEdit,
+  forbidden,
 }: {
   pool: PoolDetails;
   teams: Team[]; // the day's teams
@@ -43,6 +44,7 @@ export function PoolCard({
   teamById: Map<string, Team>;
   editing?: boolean;
   onEdit?: (on: boolean) => void;
+  forbidden?: Set<string>; // finale: the passages whose defender defends this problem in both rounds
 }) {
   const [passageEdit, setPassageEdit] = useState<Passage | null>(null);
   const { readOnly } = usePhase();
@@ -53,6 +55,10 @@ export function PoolCard({
     .filter((t): t is Team => Boolean(t));
   const draft = Boolean(pool.draft);
   const showGrid = editing || draft;
+  // At the finale: the time first, nobody observes, and the choices and
+  // reports of the qualifiers mean nothing
+  const finale = pool.centerDay?.center === "finale";
+  const when = (p: PassageDetails) => [slotTime(pool.centerDay, p.slot)?.start, p.room].filter(Boolean).join(", ") || "à définir";
 
   return (
     <BrutalCard className="overflow-hidden">
@@ -93,16 +99,15 @@ export function PoolCard({
         />
       ) : (
       <div className="table-scroll">
-        <table className="brutal-table pool-table">
+        <table className={`brutal-table pool-table${finale ? " pool-table--finale" : ""}`}>
           <thead>
             <tr>
-              <th>#</th>
+              <th>{finale ? "Heure" : "#"}</th>
               <th>Pb</th>
               <th>DEF</th>
               <th>OPP</th>
               <th>RAP</th>
-              <th>OBS</th>
-              <th>Horaire</th>
+              {!finale && <><th>OBS</th><th>Horaire</th></>}
               <th>Jury</th>
               <th style={{ borderRight: "none" }} />
             </tr>
@@ -116,7 +121,7 @@ export function PoolCard({
                 <tr key={p.id}>
                   <td>
                     <span className="font-mont text-xs" style={{ color: "var(--ink-faint)", fontWeight: 800 }}>
-                      {p.label.split("-").pop()}
+                      {finale ? when(p) : p.label.split("-").pop()}
                     </span>
                   </td>
                   <td>
@@ -127,13 +132,13 @@ export function PoolCard({
                   <td>
                     {/* The badges go under the team when the column is narrow */}
                     <span className="flex flex-wrap items-center gap-1">
-                      <TeamCell quad={defender?.quadrigram} role="defender" />
-                      {rank !== null && (
+                      <TeamCell quad={defender?.quadrigram} role="defender" forbidden={forbidden?.has(p.id)} />
+                      {!finale && rank !== null && (
                         <span title={`${ordinal(rank)} choix de ${defender?.quadrigram} parmi les problèmes à défendre`}>
                           <Badge tone={rank === 1 ? "sage" : rank === 2 ? "neutral" : "saffron"}>Choix {rank}</Badge>
                         </span>
                       )}
-                      {missingReport && (
+                      {!finale && missingReport && (
                         <span title={`Pas de rapport final pour le problème ${p.problemNumber}`}>
                           <Badge tone="danger">RF ?</Badge>
                         </span>
@@ -142,6 +147,7 @@ export function PoolCard({
                   </td>
                   <td><TeamCell quad={teamById.get(p.opponentTeamId)?.quadrigram} role="opponent" /></td>
                   <td><TeamCell quad={teamById.get(p.reporterTeamId)?.quadrigram} role="reporter" /></td>
+                  {!finale && <>
                   <td>
                     <span className="font-mont text-xs" style={{ color: "var(--ink-faint)", fontWeight: 700 }}>
                       {p.extraTeamId ? teamById.get(p.extraTeamId)?.quadrigram ?? "?" : "aucun"}
@@ -149,12 +155,13 @@ export function PoolCard({
                   </td>
                   <td>
                     <span className="font-mont text-micro uppercase tracking-widest tabular-nums" style={{ color: "var(--ink-soft)", fontWeight: 700 }}>
-                      {[slotTime(pool.centerDay, p.slot)?.start, p.room].filter(Boolean).join(", ") || "à définir"}
+                      {when(p)}
                     </span>
                   </td>
+                  </>}
                   <td>
                     {p.duo ? (
-                      <span className="inline-flex items-center gap-1.5" title={p.duo.members.map((m) => `${m.firstName} ${m.lastName}`).join(" & ")}>
+                      <span className="inline-flex flex-wrap items-center gap-1.5" title={p.duo.members.map((m) => `${m.firstName} ${m.lastName}`).join(" & ")}>
                         <Badge tone="dark">Duo {p.duo.number}</Badge>
                         {repeated.has(p.duo.id) && (
                           <span title="Ce duo juge plusieurs passages de cette poule"><Badge tone="danger">Doublon</Badge></span>
@@ -441,7 +448,18 @@ function TeamPicker({
   );
 }
 
-function TeamCell({ quad, role }: { quad: string | undefined; role: "defender" | "opponent" | "reporter" }) {
+function TeamCell({ quad, role, forbidden }: { quad: string | undefined; role: "defender" | "opponent" | "reporter"; forbidden?: boolean }) {
+  if (forbidden) {
+    return (
+      <span
+        className="conflict-cell font-mont text-xs px-1.5 py-0.5"
+        style={{ background: "#7F1D1D", color: "#FEE2E2", fontWeight: 800, letterSpacing: "0.05em" }}
+        title="Défend ce problème aux deux tours : interdit"
+      >
+        {quad ?? "?"}
+      </span>
+    );
+  }
   const meta = ROLE_PALETTE[role];
   const isDefender = role === "defender";
   return (

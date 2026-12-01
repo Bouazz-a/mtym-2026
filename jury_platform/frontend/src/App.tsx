@@ -26,6 +26,7 @@ const pages = {
   MyReportsPage: () => import("@/features/jury/MyReportsPage"),
   AssignedReportPage: () => import("@/features/jury/AssignedReportPage"),
   ResetPasswordPage: () => import("@/features/shared/ResetPasswordPage"),
+  FinaleDrawPage: () => import("@/features/admin/FinaleDrawPage"),
   FinaleDashboard: () => import("@/features/admin/FinaleDashboard"),
 };
 const AdminDashboard = lazy(() => pages.AdminDashboard().then((m) => ({ default: m.AdminDashboard })));
@@ -45,12 +46,13 @@ const ReportAssignmentPage = lazy(() => pages.ReportAssignmentPage().then((m) =>
 const MyReportsPage = lazy(() => pages.MyReportsPage().then((m) => ({ default: m.MyReportsPage })));
 const AssignedReportPage = lazy(() => pages.AssignedReportPage().then((m) => ({ default: m.AssignedReportPage })));
 const FinaleDashboard = lazy(() => pages.FinaleDashboard().then((m) => ({ default: m.FinaleDashboard })));
+const FinaleDrawPage = lazy(() => pages.FinaleDrawPage().then((m) => ({ default: m.FinaleDrawPage })));
 const ResetPasswordPage = lazy(() => pages.ResetPasswordPage().then((m) => ({ default: m.ResetPasswordPage })));
 
 // Once signed in, the other pages' code is fetched in the background (when
 // the browser is idle): moving to a page then never waits for a download.
 // A juror only ever gets the juror pages.
-const ADMIN_PAGES = [pages.FinaleDashboard, pages.AdminDashboard, pages.TournamentPage, pages.JuryPage, pages.AccountsPage, pages.ResultsPage, pages.JournalPage, pages.CriteriaPage, pages.EvaluationsPage, pages.ConvocationsPage, pages.ReportAssignmentPage];
+const ADMIN_PAGES = [pages.FinaleDashboard, pages.FinaleDrawPage, pages.AdminDashboard, pages.TournamentPage, pages.JuryPage, pages.AccountsPage, pages.ResultsPage, pages.JournalPage, pages.CriteriaPage, pages.EvaluationsPage, pages.ConvocationsPage, pages.ReportAssignmentPage];
 const JUROR_PAGES = [pages.NotFoundPage, pages.JuryDashboard, pages.PracticePage, pages.PassagePage, pages.MyReportsPage, pages.AssignedReportPage];
 
 function usePreloadPages(role: "admin" | "jury" | undefined) {
@@ -80,7 +82,7 @@ export default function App() {
                 <Route element={<RoleGuard allow={["admin"]} />}>
                   {/* The finale once it has started, else the qualifiers */}
                   <Route element={<CurrentPhase />}>
-                    <Route path="tournoi" element={<TournamentPage />} />
+                    <Route path="tournoi" element={<ByPhase qualifs={<TournamentPage />} finale={<FinaleDrawPage />} />} />
                     <Route path="jury" element={<JuryPage />} />
                     <Route path="rapports" element={<ReportAssignmentPage />} />
                     <Route path="convocations" element={<ConvocationsPage />} />
@@ -135,6 +137,11 @@ function CurrentPhase() {
       <Outlet />
     </PhaseProvider>
   );
+}
+
+// A page that differs between the two events
+function ByPhase({ qualifs, finale }: { qualifs: React.ReactNode; finale: React.ReactNode }) {
+  return useFinalists().started ? finale : qualifs;
 }
 
 // Notes and Résultats of the finale come with its reports: until then, once

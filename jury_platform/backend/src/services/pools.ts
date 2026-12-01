@@ -57,12 +57,13 @@ export function playedProblems(
 }
 
 // A draw's pools, saved with their passages (no duo yet).
-export async function createPools(tx: Prisma.TransactionClient, centerDayId: string, pools: DrawPool[]) {
+export async function createPools(tx: Prisma.TransactionClient, centerDayId: string, pools: DrawPool[], round = 1) {
   for (const pool of pools) {
     await tx.pool.create({
       data: {
         label: pool.label,
         centerDayId,
+        round,
         passages: { create: pool.passages.map((p) => ({ ...p, extraTeamId: p.extraTeamId ?? null })) },
       },
     });

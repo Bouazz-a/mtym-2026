@@ -1,7 +1,8 @@
 import { z } from "zod";
 
 // A center day's schedule: slot n holds passage n of every pool (the pools
-// play in parallel). Four slots, in order, never overlapping.
+// play in parallel). Four slots at the qualifiers, three at the finale
+// (pools of three), in order, never overlapping.
 
 export interface ScheduleSlot {
   start: string; // "HH:MM"
@@ -15,7 +16,8 @@ export const ScheduleSchema = z
     start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Heure au format HH:MM"),
     minutes: z.number().int().min(15, "Un passage dure au moins 15 min").max(240, "Un passage dure au plus 4 h"),
   }))
-  .length(4, "Il faut exactement 4 créneaux")
+  .min(3, "Il faut 3 ou 4 créneaux")
+  .max(4, "Il faut 3 ou 4 créneaux")
   .superRefine((slots, ctx) => {
     slots.forEach((slot, i) => {
       const end = toMinutes(slot.start) + slot.minutes;

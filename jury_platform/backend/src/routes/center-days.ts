@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Center } from "@prisma/client";
 import { db } from "../db";
 import { assertWritable } from "../services/phase";
+import { FINALE_SCHEDULE } from "../services/finaleDraw";
 import { adminOnly, authenticate } from "../middleware/auth";
 import { audit, dayName } from "../services/audit";
 import { centerName } from "../services/centers";
@@ -43,11 +44,12 @@ router.post("/", ...adminOnly, asyncRoute(async (req, res) => {
   const data = CenterDaySchema.parse(req.body);
   await assertWritable(db, { center: data.center });
   await assertDayIsFree(data.center, data.date);
-  if (data.center === "finale" && (await db.centerDay.count({ where: { center: "finale" } })) >= 2) {
+  const finale = data.center === "finale";
+  if (finale && (await db.centerDay.count({ where: { center: "finale" } })) >= 2) {
     throw new ConflictError("La finale a déjà ses deux journées");
   }
   const day = await db.$transaction(async (tx) => {
-    const created = await tx.centerDay.create({ data, include: withCounts });
+    const created = await tx.centerDay.create({ data: finale ? { ...data, schedule: FINALE_SCHEDULE } : data, include: withCounts });
     await audit(tx, req.user!, { category: "Jours", action: "day.create", summary: `Jour ajouté : ${dayName(created)}` });
     return created;
   });
@@ -129,6 +131,7 @@ router.put("/:id/schedule", ...adminOnly, asyncRoute(async (req, res) => {
   if (!day) throw new NotFoundError("Center day not found");
   await assertWritable(db, day);
   const before = day.schedule as unknown as ScheduleSlot[];
+  if (slots.length !== before.length) throw new BadRequestError(`Ce jour a ${before.length} créneaux`);
   const changed = slots.some((s, i) => before[i]?.start !== s.start || before[i]?.minutes !== s.minutes);
   const updated = await db.$transaction(async (tx) => {
     const saved = await tx.centerDay.update({ where: { id: day.id }, data: { schedule: slots }, include: withCounts });

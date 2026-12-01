@@ -4,6 +4,8 @@ import { db } from "../db";
 import { adminOnly } from "../middleware/auth";
 import { audit } from "../services/audit";
 import { FINALISTS, reopenFinale, startFinale } from "../services/phase";
+import { planFinaleDraw, saveFinaleRounds } from "../services/finaleDraw";
+import { clearDrawValidation, findPools } from "../services/pools";
 import { asyncRoute, BadRequestError, ConflictError, NotFoundError } from "../utils/errors";
 
 // The finale (services/phase.ts): its finalists, whose list switches the
@@ -54,6 +56,42 @@ router.delete("/finalists", asyncRoute(async (req, res) => {
       category: "Finale",
       action: "finale.reopen",
       summary: `Liste des finalistes rouverte (arrêtée par ${list.fixedBy}) : les qualifications sont de nouveau modifiables`,
+    });
+  });
+  res.status(204).send();
+}));
+
+// ─── The draw ─────────────────────────────────────────────────────────
+
+// POST /api/finale/draw — both rounds at once, on the two finale days
+router.post("/draw", asyncRoute(async (req, res) => {
+  await db.$transaction(async (tx) => {
+    const list = await tx.finalistList.findUnique({ where: { id: 1 } });
+    if (!list) throw new BadRequestError("Arrêtez d'abord la liste des finalistes");
+    if ((await tx.pool.count({ where: { centerDay: { center: "finale" } } })) > 0) {
+      throw new ConflictError("Un tirage existe déjà : effacez-le avant d'en refaire un");
+    }
+    const days = await tx.centerDay.findMany({ where: { center: "finale" }, select: { id: true, date: true } });
+    const { round1, round2 } = planFinaleDraw(list.teamIds, days);
+    await saveFinaleRounds(tx, [round1.dayId, round2.dayId], { round1: round1.pools, round2: round2.pools });
+    await audit(tx, req.user!, { category: "Finale", action: "finale.draw", summary: "Tirage de la finale : 12 poules au tour 1, 12 au tour 2" });
+  }, { timeout: 20_000 });
+  res.status(201).json(await findPools({ centerDay: { center: "finale" } }));
+}));
+
+// DELETE /api/finale/draw — both rounds' pools: all of it or nothing
+router.delete("/draw", asyncRoute(async (req, res) => {
+  await db.$transaction(async (tx) => {
+    if ((await tx.oralEvaluation.count({ where: { passage: { pool: { centerDay: { center: "finale" } } } } })) > 0) {
+      throw new ConflictError("Des passages de la finale sont déjà notés : le tirage ne peut plus être effacé");
+    }
+    const { count } = await tx.pool.deleteMany({ where: { centerDay: { center: "finale" } } });
+    if (count === 0) throw new NotFoundError("Aucun tirage à effacer");
+    for (const day of await tx.centerDay.findMany({ where: { center: "finale" } })) await clearDrawValidation(tx, day.id);
+    await audit(tx, req.user!, {
+      category: "Finale",
+      action: "finale.draw.cancel",
+      summary: `Tirage de la finale effacé (${count} poules supprimées)`,
     });
   });
   res.status(204).send();

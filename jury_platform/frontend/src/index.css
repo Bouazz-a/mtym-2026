@@ -972,3 +972,25 @@ textarea.focus-ring:focus,
   text-transform: uppercase;
   color: var(--saffron-dark);
 }
+
+/* The finale's pools: fewer columns, so narrower cards. Their widths are
+   fixed, so the columns line up from one card to the next. */
+.pools-grid--finale { --pool-min: 34rem; }
+.pool-table--finale { table-layout: fixed; min-width: 37rem; }
+.pool-table--finale th:nth-child(1) { width: 3.75rem; }
+.pool-table--finale th:nth-child(2) { width: 2.75rem; }
+.pool-table--finale th:nth-child(n + 3):nth-child(-n + 5) { width: 6.5rem; }
+.pool-table--finale th:nth-child(7) { width: 6rem; }
+
+/* A team that defends the same problem in both rounds of the finale: the
+   cell pops in, then a slow halo draws the eye (a shadow: nothing moves). */
+.conflict-cell {
+  animation:
+    conflict-pop 260ms var(--ease-out) both,
+    conflict-pulse 1.6s ease-in-out 260ms 2; /* draws the eye, then rests */
+}
+@keyframes conflict-pop { from { opacity: 0; transform: scale(0.82); } }
+@keyframes conflict-pulse { 50% { box-shadow: 0 0 0 4px rgba(178, 59, 27, 0.28); } }
+@media (prefers-reduced-motion: reduce) {
+  .conflict-cell { animation: none; }
+}
