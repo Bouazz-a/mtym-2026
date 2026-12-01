@@ -12,7 +12,7 @@
 //   2. which team defends which of those passages (seatByRanking): as close
 //      to each team's ranking of the problems as the first step allows. The
 //      pools themselves come out of this seating.
-// The finale (finaleDraw.ts) builds its first round with the same bricks.
+// The finale (finaleDraw.ts) is drawn with the same bricks, without rankings.
 
 import { minCostAssignment } from "./hungarian";
 
@@ -187,7 +187,7 @@ export function seatByRanking<T extends RankedTeam>(problems: number[][], teams:
 
 // A pool's passages, in rotation: in passage i, team i defends problems[i],
 // i+1 opposes, i+2 reports and (in a pool of 4) i+3 observes.
-function rotation(label: string, teams: { id: string }[], problems: number[]): DrawnPool {
+export function rotation(label: string, teams: { id: string }[], problems: number[]): DrawnPool {
   const n = teams.length;
   return {
     label,
@@ -216,19 +216,6 @@ export function splitForQualifs<T>(teams: T[]): { groups: T[][]; leftover: T[] }
     taken += size;
   }
   return { groups, leftover: teams.slice(taken) };
-}
-
-// One pool per group of teams, as given (no rankings), in rotation. The
-// pools' problems are spread across each slot (spreadProblems), starting
-// from `load`. The finale's first round.
-export function buildRound(
-  groups: { id: string }[][],
-  problemPool: number[],
-  poolLabel: (index: number) => string,
-  load: SlotLoad = new Map(),
-): DrawnPool[] {
-  const poolProblems = spreadProblems(groups.map((g) => g.length), problemPool, load);
-  return groups.map((teams, index) => rotation(poolLabel(index), teams, poolProblems[index]));
 }
 
 // Pool sizes for `totalTeams`, as close to `preferredSize` (3 or 4) as the
@@ -284,9 +271,4 @@ export function shuffle<T>(arr: readonly T[]): T[] {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
-}
-
-export function randomSample<T>(arr: readonly T[], n: number): T[] {
-  if (n > arr.length) throw new Error("Pas assez de problèmes pour cette poule");
-  return shuffle(arr).slice(0, n);
 }
