@@ -4,6 +4,7 @@ import type { Criterion } from "@prisma/client";
 import { db } from "../db";
 import { adminOnly, authenticate } from "../middleware/auth";
 import { audit } from "../services/audit";
+import { assertWritable, copyCriteria, phaseWhere } from "../services/phase";
 import { asyncRoute, BadRequestError, ConflictError, NotFoundError } from "../utils/errors";
 
 const router = Router();
@@ -26,16 +27,18 @@ const CriterionSchema = z.object({
   { message: "Un critère de rapport a un problème, un critère d'oral a un rôle" },
 );
 
-// GET /api/criteria
-router.get("/", authenticate, asyncRoute(async (_req, res) => {
-  res.json(await db.criterion.findMany({ orderBy: [{ type: "asc" }, { order: "asc" }] }));
+// GET /api/criteria?phase=finale — the qualifier criteria unless asked
+router.get("/", authenticate, asyncRoute(async (req, res) => {
+  res.json(await db.criterion.findMany({ where: phaseWhere(req.query), orderBy: [{ type: "asc" }, { order: "asc" }] }));
 }));
 
 // POST /api/criteria
 router.post("/", ...adminOnly, asyncRoute(async (req, res) => {
   const data = CriterionSchema.parse(req.body);
+  const { phase } = phaseWhere(req.body); // a finale report criterion is « Partie B »
+  await assertWritable(db, { phase });
   const criterion = await db.$transaction(async (tx) => {
-    const created = await tx.criterion.create({ data });
+    const created = await tx.criterion.create({ data: { ...data, phase } });
     await audit(tx, req.user!, {
       category: "Critères",
       action: "criterion.create",
@@ -49,6 +52,7 @@ router.post("/", ...adminOnly, asyncRoute(async (req, res) => {
 // PUT /api/criteria/:id — the patch is validated merged with the current row
 router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const { id, ...current } = await findOrThrow(req.params.id);
+  await assertWritable(db, current);
   const data = CriterionSchema.parse({ ...current, ...req.body });
   const updated = await db.$transaction(async (tx) => {
     const saved = await tx.criterion.update({ where: { id }, data });
@@ -76,6 +80,7 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
 // DELETE /api/criteria/:id — refused once grades use it
 router.delete("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const criterion = await findOrThrow(req.params.id);
+  await assertWritable(db, criterion);
   const { id } = criterion;
   const [report, oral] = await Promise.all([
     db.reportGrade.count({ where: { criterionId: id } }),
@@ -93,35 +98,35 @@ router.delete("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   res.status(204).send();
 }));
 
-// POST /api/criteria/copy — { from, to }: problem `to`'s report grid becomes a
-// copy of problem `from`'s, its own criteria replaced. Refused once grades
-// use the grid it would replace.
+// POST /api/criteria/copy — { from, to, phase? }: problem `to`'s report grid
+// of that phase (qualifiers unless said) becomes a copy of problem `from`'s,
+// its own criteria replaced. Refused once grades use the grid it would replace.
 router.post("/copy", ...adminOnly, asyncRoute(async (req, res) => {
   const Problem = z.number().int().min(1).max(4);
   const { from, to } = z
     .object({ from: Problem, to: Problem })
     .refine((b) => b.from !== b.to, "Choisissez un autre problème")
     .parse(req.body);
+  const { phase } = phaseWhere(req.body);
+  await assertWritable(db, { phase });
 
   const [source, target] = await Promise.all([
-    db.criterion.findMany({ where: { type: "report", problemNumber: from }, orderBy: { order: "asc" } }),
-    db.criterion.findMany({ where: { type: "report", problemNumber: to } }),
+    db.criterion.findMany({ where: { type: "report", problemNumber: from, phase } }),
+    db.criterion.findMany({ where: { type: "report", problemNumber: to, phase } }),
   ]);
-  if (source.length === 0) throw new BadRequestError(`La grille du problème ${from} est vide : rien à copier`);
   if ((await db.reportGrade.count({ where: { criterionId: { in: target.map((c) => c.id) } } })) > 0) {
     throw new ConflictError(`Des notes utilisent déjà la grille du problème ${to} : elle ne peut plus être remplacée`);
   }
 
   const copied = await db.$transaction(async (tx) => {
-    await tx.criterion.deleteMany({ where: { id: { in: target.map((c) => c.id) } } });
-    await tx.criterion.createMany({ data: source.map(({ id: _id, ...c }) => ({ ...c, problemNumber: to })) });
+    const grid = await copyCriteria(tx, { from, to, phase });
     await audit(tx, req.user!, {
       category: "Critères",
       action: "criteria.copy",
-      summary: `Grille du rapport problème ${to} remplacée par une copie de celle du problème ${from} : ${source.length} critère${source.length > 1 ? "s" : ""}${target.length ? ` (${target.length} supprimé${target.length > 1 ? "s" : ""})` : ""}`,
+      summary: `Grille du rapport${phase === "finale" ? " (partie B)" : ""} problème ${to} remplacée par une copie de celle du problème ${from} : ${source.length} critère${source.length > 1 ? "s" : ""}${target.length ? ` (${target.length} supprimé${target.length > 1 ? "s" : ""})` : ""}`,
       details: { copiés: source.map((c) => `${c.label} (coef. ${c.coefficient})`), supprimés: target.map((c) => c.label) },
     });
-    return tx.criterion.findMany({ where: { type: "report", problemNumber: to }, orderBy: { order: "asc" } });
+    return grid;
   });
   res.status(201).json(copied);
 }));

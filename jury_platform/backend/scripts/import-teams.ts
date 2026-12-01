@@ -11,6 +11,7 @@
 import "dotenv/config";
 import { Center, PrismaClient } from "@prisma/client";
 import { teamsOf } from "../src/services/passages";
+import { finaleStarted } from "../src/services/phase";
 
 const SOURCE_DB = "mainsite_import";
 // Which main-site report the jury grades for each team × problem:
@@ -140,6 +141,9 @@ async function main() {
   const warnings: string[] = [];
 
   try {
+    // It replaces and deletes qualifier teams and reports. shortcut: refused for
+    // good until it can import the finale's reports apart (part 2)
+    if (await finaleStarted(db)) throw new Error("La finale a commencé : les qualifications sont archivées, l'import est refusé.");
     const source = await readSource(src);
     const membersByTeam = groupBy(source.members, (m) => m.teamId);
     const reportsByTeam = groupBy(source.reports, (r) => r.teamId);

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { assertPassageWritable } from "../services/phase";
 import { adminOnly, authenticate } from "../middleware/auth";
 import { isPassageJuror } from "../services/access";
 import { audit } from "../services/audit";
@@ -41,6 +42,7 @@ const UpdateSchema = z.object({
 // (problem + roles) is frozen once the passage has been graded.
 router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const data = UpdateSchema.parse(req.body);
+  await assertPassageWritable(db, req.params.id);
   const passage = await db.passage.findUnique({
     where: { id: req.params.id },
     include: { pool: { include: { passages: true } } },
@@ -103,6 +105,7 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
 // The duo must be one of the passage's day; frozen once graded.
 router.put("/:id/duo", ...adminOnly, asyncRoute(async (req, res) => {
   const { duoId } = z.object({ duoId: z.string().uuid().nullable() }).parse(req.body);
+  await assertPassageWritable(db, req.params.id);
   const passage = await db.passage.findUnique({ where: { id: req.params.id }, include: { pool: true } });
   if (!passage) throw new NotFoundError("Passage not found");
 

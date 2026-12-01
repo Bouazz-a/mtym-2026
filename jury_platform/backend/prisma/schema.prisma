@@ -24,6 +24,13 @@ enum Center {
   fez
   oujda
   online
+  finale // the finale: one more "center", with its two days
+}
+
+// Which event a criterion or a set of final weights belongs to
+enum Phase {
+  qualifs
+  finale
 }
 
 enum PassageRole {
@@ -286,6 +293,8 @@ model Criterion {
   // click its title in the grading grid
   description   String?
   order         Int
+  // Qualifier report criteria are « Partie A », finale ones « Partie B »
+  phase         Phase          @default(qualifs)
 }
 
 // One per (juror × team × problem): the defended report, graded by the duo
@@ -346,8 +355,11 @@ model OralGrade {
 
 // A team's final grade: the weighted average of its four notes (each as a
 // percentage of its grid). One row, id 1, created by the migration.
+// One row per phase: id 1 the qualifiers', id 2 the finale's (a copy made
+// when the finalists are fixed)
 model FinalWeights {
   id       Int   @id @default(1)
+  phase    Phase @unique @default(qualifs)
   defender Float @default(9)
   opponent Float @default(3)
   reporter Float @default(2)
@@ -370,6 +382,15 @@ model AdmissibleList {
   places  Int // n, the places the selection fills
   lambda  Float // λ: λ × n teams are admissible
   teamIds String[]
+  fixedAt DateTime @default(now())
+  fixedBy String // the admin's name at that moment, like AuditLog
+}
+
+// The 36 finalists, fixed by an admin from the qualifier ranking. Its
+// existence turns the platform over to the finale and locks the qualifiers.
+model FinalistList {
+  id      Int      @id @default(1)
+  teamIds String[] // in the order of the ranking
   fixedAt DateTime @default(now())
   fixedBy String // the admin's name at that moment, like AuditLog
 }

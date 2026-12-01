@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { assertWritable } from "../services/phase";
 import { adminOnly, authenticate, jurorOnly } from "../middleware/auth";
 import { juryCanAccessReport, ownGradesOnly } from "../services/access";
 import { audit } from "../services/audit";
@@ -36,6 +37,7 @@ router.get("/", authenticate, asyncRoute(async (req, res) => {
 router.post("/", ...jurorOnly, asyncRoute(async (req, res) => {
   const user = req.user!;
   const { grades = [], ...evalData } = EvalSchema.parse(req.body);
+  await assertWritable(db, { phase: "qualifs" }); // part 1: every report is a qualifier one
 
   if (!(await juryCanAccessReport(user.id, evalData.teamId, evalData.problemNumber))) {
     throw new ForbiddenError("Vous ne notez pas ce rapport");
@@ -95,6 +97,7 @@ async function findNoteOrThrow(id: string) {
 // admin corrects it (the whole grid; an empty remark clears it)
 router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const { grades = [], globalRemark } = NoteEditSchema.parse(req.body);
+  await assertWritable(db, { phase: "qualifs" }); // part 1: every report is a qualifier one
   const { evaluation, criteria, juror, subject } = await findNoteOrThrow(req.params.id);
 
   const updated = await db.$transaction(async (tx) => {
@@ -122,6 +125,7 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
 
 // DELETE /api/report-evaluations/:id — the note is gone: the juror may grade again
 router.delete("/:id", ...adminOnly, asyncRoute(async (req, res) => {
+  await assertWritable(db, { phase: "qualifs" }); // part 1: every report is a qualifier one
   const { evaluation, criteria, juror, subject } = await findNoteOrThrow(req.params.id);
   const { total, max } = noteOf(evaluation.grades, criteria, OUT_OF);
   await db.$transaction(async (tx) => {

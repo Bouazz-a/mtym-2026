@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { assertOralOpen, assertPassageWritable } from "../services/phase";
 import { adminOnly, authenticate, jurorOnly } from "../middleware/auth";
 import { isPassageJuror, ownGradesOnly } from "../services/access";
 import { audit } from "../services/audit";
@@ -38,6 +39,7 @@ router.post("/", ...jurorOnly, asyncRoute(async (req, res) => {
   const user = req.user!;
   const { grades = [], ...evalData } = EvalSchema.parse(req.body);
 
+  await assertOralOpen(db, evalData.passageId);
   const passage = await db.passage.findUnique({ where: { id: evalData.passageId } });
   if (!passage) throw new NotFoundError("Passage not found");
   if (!(await isPassageJuror(user.id, passage.id))) {
@@ -97,6 +99,7 @@ async function findNoteOrThrow(id: string) {
 router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const { grades = [], globalRemark } = NoteEditSchema.parse(req.body);
   const { evaluation, criteria, juror, subject } = await findNoteOrThrow(req.params.id);
+  await assertPassageWritable(db, evaluation.passageId);
 
   const updated = await db.$transaction(async (tx) => {
     await assertCriteriaApply(tx, grades.map((g) => g.criterionId), { type: "oral", role: evaluation.role });
@@ -124,6 +127,7 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
 // DELETE /api/oral-evaluations/:id — the note is gone: the juror may grade again
 router.delete("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const { evaluation, criteria, juror, subject } = await findNoteOrThrow(req.params.id);
+  await assertPassageWritable(db, evaluation.passageId);
   const { total, max } = noteOf(evaluation.grades, criteria);
   await db.$transaction(async (tx) => {
     await tx.oralEvaluation.delete({ where: { id: evaluation.id } });

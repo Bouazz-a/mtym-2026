@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { Center } from "@prisma/client";
 import { db } from "../db";
+import { assertWritable } from "../services/phase";
 import { adminOnly, authenticate } from "../middleware/auth";
 import { audit, dayName } from "../services/audit";
 import { centerName } from "../services/centers";
@@ -40,7 +41,11 @@ router.get("/", authenticate, asyncRoute(async (req, res) => {
 // POST /api/center-days — { center, date }
 router.post("/", ...adminOnly, asyncRoute(async (req, res) => {
   const data = CenterDaySchema.parse(req.body);
+  await assertWritable(db, { center: data.center });
   await assertDayIsFree(data.center, data.date);
+  if (data.center === "finale" && (await db.centerDay.count({ where: { center: "finale" } })) >= 2) {
+    throw new ConflictError("La finale a déjà ses deux journées");
+  }
   const day = await db.$transaction(async (tx) => {
     const created = await tx.centerDay.create({ data, include: withCounts });
     await audit(tx, req.user!, { category: "Jours", action: "day.create", summary: `Jour ajouté : ${dayName(created)}` });
@@ -53,6 +58,7 @@ router.post("/", ...adminOnly, asyncRoute(async (req, res) => {
 // that have no day yet across its days, keeping day sizes balanced.
 router.post("/distribute", ...adminOnly, asyncRoute(async (req, res) => {
   const { center } = z.object({ center: z.nativeEnum(Center) }).parse(req.body);
+  await assertWritable(db, { center });
 
   const days = await db.centerDay.findMany({
     where: { center },
@@ -98,6 +104,7 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const { date } = z.object({ date: DateSchema }).parse(req.body);
   const day = await db.centerDay.findUnique({ where: { id: req.params.id } });
   if (!day) throw new NotFoundError("Center day not found");
+  await assertWritable(db, day);
   await assertDayIsFree(day.center, date, day.id);
   const updated = await db.$transaction(async (tx) => {
     const saved = await tx.centerDay.update({ where: { id: day.id }, data: { date }, include: withCounts });
@@ -120,6 +127,7 @@ router.put("/:id/schedule", ...adminOnly, asyncRoute(async (req, res) => {
   const { slots } = z.object({ slots: ScheduleSchema }).parse(req.body);
   const day = await db.centerDay.findUnique({ where: { id: req.params.id } });
   if (!day) throw new NotFoundError("Center day not found");
+  await assertWritable(db, day);
   const before = day.schedule as unknown as ScheduleSlot[];
   const changed = slots.some((s, i) => before[i]?.start !== s.start || before[i]?.minutes !== s.minutes);
   const updated = await db.$transaction(async (tx) => {
@@ -141,6 +149,7 @@ router.put("/:id/schedule", ...adminOnly, asyncRoute(async (req, res) => {
 router.delete("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const day = await db.centerDay.findUnique({ where: { id: req.params.id }, include: withCounts });
   if (!day) throw new NotFoundError("Center day not found");
+  await assertWritable(db, day);
   if (day._count.pools > 0) {
     throw new ConflictError("Ce jour a déjà un tirage — supprimez d'abord ses poules");
   }

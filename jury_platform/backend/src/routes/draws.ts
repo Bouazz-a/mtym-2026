@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { assertWritable } from "../services/phase";
 import { generateQualifsDay } from "../algorithms/poolDraw";
 import { adminOnly } from "../middleware/auth";
 import { isDayGraded } from "../services/access";
@@ -26,6 +27,14 @@ async function findDayOrThrow(id: string) {
   return day;
 }
 
+// A day whose draw is about to change: refused for a qualifier day once the
+// finale has started
+async function findWritableDay(id: string) {
+  const day = await findDayOrThrow(id);
+  await assertWritable(db, day);
+  return day;
+}
+
 // Reports already handed out don't block: the next validation sorts them
 // out (services/reportValidation.ts)
 async function assertNotGraded(centerDayId: string) {
@@ -40,7 +49,7 @@ const labels = (pools: DrawPool[]) => pools.map((p) => p.label).join(", ");
 // PUT /api/center-days/:id/draw — draw the day's pools, replacing the
 // ones there. The day's duos stay, but the new passages have no duo yet.
 router.put("/:id/draw", asyncRoute(async (req, res) => {
-  const day = await findDayOrThrow(req.params.id);
+  const day = await findWritableDay(req.params.id);
   await assertNotGraded(day.id);
   const { pools } = generateQualifsDay({ teams: day.teams, labelPrefix: await poolLabelPrefix(day) });
   if (pools.length === 0) throw new BadRequestError("Il faut au moins 3 équipes pour former une poule");
@@ -65,7 +74,7 @@ router.put("/:id/draw", asyncRoute(async (req, res) => {
 // POST /api/center-days/:id/draw — draw pools for the teams that have none,
 // leaving the pools already there (drawn or composed by hand) alone.
 router.post("/:id/draw", asyncRoute(async (req, res) => {
-  const day = await findDayOrThrow(req.params.id);
+  const day = await findWritableDay(req.params.id);
 
   // Teams already spoken for, drafts included
   const existing = await db.pool.findMany({ where: { centerDayId: day.id }, include: { passages: true } });
@@ -125,7 +134,7 @@ router.get("/:id/draw-validation", asyncRoute(async (req, res) => {
 // out the reports already handed out (GET above shows how).
 router.put("/:id/draw-validation", asyncRoute(async (req, res) => {
   const { validated } = z.object({ validated: z.boolean() }).parse(req.body);
-  const day = await findDayOrThrow(req.params.id);
+  const day = await findWritableDay(req.params.id);
   const pools = await db.pool.findMany({ where: { centerDayId: day.id }, include: { passages: true } });
 
   if (validated) {
@@ -172,7 +181,7 @@ router.put("/:id/draw-validation", asyncRoute(async (req, res) => {
 
 // DELETE /api/center-days/:id/pools — undo the day's draw
 router.delete("/:id/pools", asyncRoute(async (req, res) => {
-  const day = await findDayOrThrow(req.params.id);
+  const day = await findWritableDay(req.params.id);
   await assertNotGraded(day.id);
   await db.$transaction(async (tx) => {
     const { count } = await tx.pool.deleteMany({ where: { centerDayId: day.id } });
@@ -195,7 +204,7 @@ router.post("/:id/swap-teams", asyncRoute(async (req, res) => {
   }).parse(req.body);
   if (teamA === teamB) throw new BadRequestError("Choisissez deux équipes différentes");
 
-  const day = await findDayOrThrow(req.params.id);
+  const day = await findWritableDay(req.params.id);
   const dayTeams = new Set(day.teams.map((t) => t.id));
   if (!dayTeams.has(teamA) || !dayTeams.has(teamB)) {
     throw new BadRequestError("Les deux équipes doivent jouer ce jour-là");

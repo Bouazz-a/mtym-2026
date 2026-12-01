@@ -15,6 +15,7 @@ const CENTERS: Record<Center, { label: string; code: string }> = {
   fez: { label: "Fès", code: "FES" },
   oujda: { label: "Oujda", code: "OUJ" },
   online: { label: "En ligne", code: "ONL" },
+  finale: { label: "Finale", code: "FIN" },
 };
 
 export function centerName(center: string): string {

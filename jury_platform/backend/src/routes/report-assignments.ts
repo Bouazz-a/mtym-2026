@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { assertWritable } from "../services/phase";
 import { planReportAssignment } from "../algorithms/reportAssignment";
 import { adminOnly, jurorOnly } from "../middleware/auth";
 import { audit } from "../services/audit";
@@ -48,6 +49,7 @@ router.get("/mine", ...jurorOnly, asyncRoute(async (req, res) => {
 // corrected always keeps its juror. Only jurors with a problem take part.
 router.post("/auto", ...adminOnly, asyncRoute(async (req, res) => {
   const { mode } = z.object({ mode: z.enum(["fill", "replace"]) }).parse(req.body);
+  await assertWritable(db, { phase: "qualifs" }); // part 1: every report is a qualifier one
   const [{ reports }, allJurors] = await Promise.all([reportPool(), jurorProblems()]);
   const jurors = allJurors.filter((j) => j.problems.length > 0);
   if (jurors.length === 0) {
@@ -96,6 +98,7 @@ router.post("/auto", ...adminOnly, asyncRoute(async (req, res) => {
 // report to a juror (any jury account), move it, or take it back
 router.put("/:reportId", ...adminOnly, asyncRoute(async (req, res) => {
   const { accountId } = z.object({ accountId: z.string().uuid().nullable() }).parse(req.body);
+  await assertWritable(db, { phase: "qualifs" }); // part 1: every report is a qualifier one
   const { reports } = await reportPool();
   const report = reports.find((r) => r.id === req.params.reportId);
   if (!report) {

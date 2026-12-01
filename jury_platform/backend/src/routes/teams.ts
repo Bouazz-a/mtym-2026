@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { Center, type Prisma } from "@prisma/client";
 import { db } from "../db";
+import { assertWritable } from "../services/phase";
 import { adminOnly, authenticate } from "../middleware/auth";
 import { isTeamInPool, juryTeamIds } from "../services/access";
 import { audit } from "../services/audit";
@@ -64,6 +65,7 @@ router.put("/:id/day", ...adminOnly, asyncRoute(async (req, res) => {
 
   const team = await db.team.findUnique({ where: { id: req.params.id } });
   if (!team) throw new NotFoundError("Team not found");
+  await assertWritable(db, team);
 
   const day = centerDayId ? await db.centerDay.findUnique({ where: { id: centerDayId } }) : null;
   if (centerDayId) {

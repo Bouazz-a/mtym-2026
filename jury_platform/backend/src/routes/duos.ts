@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { assertWritable } from "../services/phase";
 import { planDuoAssignment } from "../algorithms/duoAssignment";
 import { adminOnly } from "../middleware/auth";
 import { audit, dayName } from "../services/audit";
@@ -75,6 +76,7 @@ router.post("/", asyncRoute(async (req, res) => {
 
   const day = await db.centerDay.findUnique({ where: { id: centerDayId }, include: { duos: true } });
   if (!day) throw new NotFoundError("Center day not found");
+  await assertWritable(db, day);
   await assertJurors(accountIds, day.id);
   const problemNumber = body.problemNumber ?? null;
 
@@ -113,6 +115,7 @@ router.post("/auto-assign", asyncRoute(async (req, res) => {
 
   const day = await db.centerDay.findUnique({ where: { id: centerDayId } });
   if (!day) throw new NotFoundError("Center day not found");
+  await assertWritable(db, day);
   const [pools, duos] = await Promise.all([
     db.pool.findMany({ where: { centerDayId: day.id }, include: { passages: { include: { duo: true } } } }),
     db.juryDuo.findMany({ where: { centerDayId: day.id } }),
@@ -174,6 +177,7 @@ router.put("/:id", asyncRoute(async (req, res) => {
     problemNumber: ProblemSchema.optional(),
   }).parse(req.body);
   const duo = await findDuoOrThrow(req.params.id);
+  await assertWritable(db, duo.centerDay);
   const current = duo.members.map((m) => m.account.id);
   const membersChange = accountIds !== undefined && [...current].sort().join() !== [...accountIds].sort().join();
 
@@ -216,6 +220,7 @@ router.put("/:id", asyncRoute(async (req, res) => {
 // DELETE /api/duos/:id — its passages go back to "no duo"
 router.delete("/:id", asyncRoute(async (req, res) => {
   const duo = await findDuoOrThrow(req.params.id);
+  await assertWritable(db, duo.centerDay);
   if (await isDuoGraded(duo.id)) {
     throw new ConflictError(`Le Duo ${duo.number} a déjà noté des passages — il ne peut plus être supprimé`);
   }

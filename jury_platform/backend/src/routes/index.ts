@@ -19,6 +19,7 @@ import finalWeightsRouter from "./final-weights";
 import auditLogRouter from "./audit-log";
 import mailingsRouter from "./mailings";
 import admissiblesRouter from "./admissibles";
+import finaleRouter from "./finale";
 
 const router = Router();
 
@@ -40,6 +41,7 @@ router.use("/final-weights", finalWeightsRouter);
 router.use("/audit-log", auditLogRouter);
 router.use("/mailings", mailingsRouter);
 router.use("/admissibles", admissiblesRouter);
+router.use("/finale", finaleRouter);
 
 router.get("/health", async (_req, res) => {
   try {

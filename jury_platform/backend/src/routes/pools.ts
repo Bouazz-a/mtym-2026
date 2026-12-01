@@ -2,6 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { Center, Prisma } from "@prisma/client";
 import { db } from "../db";
+import { assertWritable } from "../services/phase";
 import { adminOnly, authenticate } from "../middleware/auth";
 import { audit, dayName } from "../services/audit";
 import { firstFreeLabel, poolLabelPrefix } from "../services/centers";
@@ -72,6 +73,7 @@ router.post("/", ...adminOnly, asyncRoute(async (req, res) => {
 
   const day = await db.centerDay.findUnique({ where: { id: centerDayId } });
   if (!day) throw new NotFoundError("Center day not found");
+  await assertWritable(db, day);
 
   const existing = await db.pool.findMany({ where: { centerDayId }, include: { passages: true } });
   const label = firstFreeLabel(await poolLabelPrefix(day), new Set(existing.map((p) => p.label)));
@@ -98,6 +100,7 @@ router.post("/", ...adminOnly, asyncRoute(async (req, res) => {
 router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const grid = GridSchema.parse(req.body) as PoolGrid;
   const pool = await findPoolOrThrow(req.params.id);
+  if (pool.centerDay) await assertWritable(db, pool.centerDay);
   await assertNotGraded(pool.id, "être modifiée");
 
   const day = pool.centerDay!;
@@ -153,6 +156,7 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
 // DELETE /api/pools/:id — refused once one of its passages is graded
 router.delete("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const pool = await findPoolOrThrow(req.params.id);
+  if (pool.centerDay) await assertWritable(db, pool.centerDay);
   await assertNotGraded(pool.id, "être supprimée");
   await db.$transaction(async (tx) => {
     await tx.pool.delete({ where: { id: pool.id } });

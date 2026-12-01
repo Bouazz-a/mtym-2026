@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../db";
+import { assertWritable } from "../services/phase";
 import { adminOnly } from "../middleware/auth";
 import { audit } from "../services/audit";
 import { applyAdmissibles, planAdmissibles, type AdmissiblesImpact } from "../services/admissibles";
@@ -11,6 +12,12 @@ import { asyncRoute, BadRequestError, NotFoundError } from "../utils/errors";
 // the reports already handed out. One row, none until the list is fixed.
 const router = Router();
 router.use(...adminOnly);
+
+// Every change to the list is a qualifier one
+router.use((req, _res, next) => {
+  if (req.method === "GET") return next();
+  assertWritable(db, { phase: "qualifs" }).then(() => next(), next);
+});
 
 const TeamIdsSchema = z
   .array(z.string().uuid())
