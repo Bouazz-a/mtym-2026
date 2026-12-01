@@ -259,6 +259,23 @@ export interface FinalistList {
   fixedBy: string;
 }
 
+// The public draw of the finale: cards numbered 1 to 36, what is behind a
+// closed one known to the server alone
+export interface CeremonyCard {
+  number: number;
+  teamId: string | null; // the team that opened it; null: closed, and the rest with it
+  problemNumber: number | null;
+  pool: string | null; // "A4"
+  slot: number | null;
+}
+
+export interface Ceremony {
+  startedAt: string;
+  startedBy: string;
+  callOrder: string[]; // team ids
+  cards: CeremonyCard[];
+}
+
 // What fixing a list does to the reports already handed out
 export interface AdmissiblesImpact {
   takenBack: { reportId: string; team: string; problemNumber: number; juror: string }[];

@@ -28,6 +28,7 @@ const pages = {
   ResetPasswordPage: () => import("@/features/shared/ResetPasswordPage"),
   FinaleDrawPage: () => import("@/features/admin/FinaleDrawPage"),
   FinaleDashboard: () => import("@/features/admin/FinaleDashboard"),
+  CeremonyPage: () => import("@/features/admin/ceremony/CeremonyPage"),
 };
 const AdminDashboard = lazy(() => pages.AdminDashboard().then((m) => ({ default: m.AdminDashboard })));
 const TournamentPage = lazy(() => pages.TournamentPage().then((m) => ({ default: m.TournamentPage })));
@@ -47,12 +48,13 @@ const MyReportsPage = lazy(() => pages.MyReportsPage().then((m) => ({ default: m
 const AssignedReportPage = lazy(() => pages.AssignedReportPage().then((m) => ({ default: m.AssignedReportPage })));
 const FinaleDashboard = lazy(() => pages.FinaleDashboard().then((m) => ({ default: m.FinaleDashboard })));
 const FinaleDrawPage = lazy(() => pages.FinaleDrawPage().then((m) => ({ default: m.FinaleDrawPage })));
+const CeremonyPage = lazy(() => pages.CeremonyPage().then((m) => ({ default: m.CeremonyPage })));
 const ResetPasswordPage = lazy(() => pages.ResetPasswordPage().then((m) => ({ default: m.ResetPasswordPage })));
 
 // Once signed in, the other pages' code is fetched in the background (when
 // the browser is idle): moving to a page then never waits for a download.
 // A juror only ever gets the juror pages.
-const ADMIN_PAGES = [pages.FinaleDashboard, pages.FinaleDrawPage, pages.AdminDashboard, pages.TournamentPage, pages.JuryPage, pages.AccountsPage, pages.ResultsPage, pages.JournalPage, pages.CriteriaPage, pages.EvaluationsPage, pages.ConvocationsPage, pages.ReportAssignmentPage];
+const ADMIN_PAGES = [pages.FinaleDashboard, pages.FinaleDrawPage, pages.CeremonyPage, pages.AdminDashboard, pages.TournamentPage, pages.JuryPage, pages.AccountsPage, pages.ResultsPage, pages.JournalPage, pages.CriteriaPage, pages.EvaluationsPage, pages.ConvocationsPage, pages.ReportAssignmentPage];
 const JUROR_PAGES = [pages.NotFoundPage, pages.JuryDashboard, pages.PracticePage, pages.PassagePage, pages.MyReportsPage, pages.AssignedReportPage];
 
 function usePreloadPages(role: "admin" | "jury" | undefined) {
@@ -74,6 +76,12 @@ export default function App() {
       <BrowserRouter>
         <Suspense fallback={<PageLoading />}>
           <Routes>
+            {/* The finale's public draw fills the screen: no bar, no footer */}
+            <Route element={<RequireSession signIn={<div className="shell pt-24 pb-10"><LoginPage /></div>} />}>
+              <Route element={<RoleGuard allow={["admin"]} />}>
+                <Route path="tirage" element={<CeremonyPage />} />
+              </Route>
+            </Route>
             <Route element={<AppLayout />}>
               {/* The « Mot de passe oublié » link: no session needed */}
               <Route path="mot-de-passe" element={<ResetPasswordPage />} />
@@ -120,11 +128,11 @@ export default function App() {
 }
 
 // Every page needs an account: anonymous visitors get the login form.
-function RequireSession() {
+function RequireSession({ signIn = <LoginPage /> }: { signIn?: React.ReactNode }) {
   const { status, role } = useSession();
   usePreloadPages(status === "authenticated" ? role ?? undefined : undefined);
   if (status === "loading") return <PageLoading />;
-  if (status === "anonymous") return <LoginPage />;
+  if (status === "anonymous") return signIn;
   return <Outlet />;
 }
 

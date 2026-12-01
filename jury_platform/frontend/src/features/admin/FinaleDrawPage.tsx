@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, Btn, BrutalCard, Field, Input, Modal, PageHeader, PageLoading, PageMotion, SectionHeading, Segmented } from "@/features/shared/primitives";
 import { CalendarIcon } from "@/features/shared/icons";
@@ -6,9 +7,10 @@ import { EmptyState, LoadError } from "@/features/shared/widgets";
 import { queryState } from "@/features/shared/queryState";
 import { useFinalists } from "@/features/shared/PhaseContext";
 import { createCenterDay, deleteCenterDay, getCenterDays } from "@/lib/repositories/centerDayRepository";
-import { clearFinaleDraw, drawFinale, reopenFinalists } from "@/lib/repositories/finaleRepository";
+import { clearFinaleDraw, drawFinale, getCeremony, reopenFinalists, startCeremony } from "@/lib/repositories/finaleRepository";
 import { getPools } from "@/lib/repositories/poolRepository";
 import { getTeams } from "@/lib/repositories/teamRepository";
+import { closedCards } from "@/lib/services/ceremony";
 import { inPhase } from "@/lib/services/phase";
 import { defendedTwice } from "@/lib/services/finaleConflicts";
 import type { CenterDay, Team } from "@/types";
@@ -17,22 +19,24 @@ import { PoolCard } from "./PoolsEditor";
 import { useAction, TOURNAMENT_QUERIES } from "./useAction";
 
 // The finale's « Tournoi » page: its two days (round 1, then round 2), the
-// draw for the 36 finalists, both rounds at once, and the pools of each round.
-// A team that an edit by hand makes defend the same problem twice is named and
-// marked (lib/services/finaleConflicts).
+// draw for the 36 finalists, in public, card by card (ceremony/CeremonyPage),
+// or both rounds at once, and the pools of each round. A team that an edit by hand makes defend the
+// same problem twice is named and marked (lib/services/finaleConflicts).
 
 export function FinaleDrawPage() {
   const daysQ = useQuery({ queryKey: ["center-days"], queryFn: () => getCenterDays() });
   const poolsQ = useQuery({ queryKey: ["pools"], queryFn: () => getPools() });
   const teamsQ = useQuery({ queryKey: ["teams"], queryFn: () => getTeams() });
+  const ceremonyQ = useQuery({ queryKey: ["finale-ceremony"], queryFn: () => getCeremony() });
+  const navigate = useNavigate();
   const { finalists } = useFinalists();
   const [round, setRound] = useState(0);
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmReopen, setConfirmReopen] = useState(false);
-  const { run, busy, error } = useAction([...TOURNAMENT_QUERIES, ["finalists"], ["criteria"], ["final-weights"]]);
+  const { run, busy, error } = useAction([...TOURNAMENT_QUERIES, ["finale-ceremony"], ["finalists"], ["criteria"], ["final-weights"]]);
 
-  if ([daysQ, poolsQ, teamsQ].some((q) => q.isLoading)) return <PageLoading />;
-  const load = queryState(daysQ, poolsQ, teamsQ);
+  if ([daysQ, poolsQ, teamsQ, ceremonyQ].some((q) => q.isLoading)) return <PageLoading />;
+  const load = queryState(daysQ, poolsQ, teamsQ, ceremonyQ);
   if (load.failed) return <LoadError onRetry={load.retry} />;
 
   const days = (daysQ.data ?? []).filter((d) => d.center === "finale").sort((a, b) => a.date.localeCompare(b.date));
@@ -41,6 +45,9 @@ export function FinaleDrawPage() {
   const finalistTeams = (finalists?.teamIds ?? []).map((id) => teamById.get(id)).filter((t): t is Team => Boolean(t));
   const drawn = pools.length > 0;
   const ready = days.length === 2 && finalistTeams.length > 0;
+  const cards = ceremonyQ.data?.cards ?? [];
+  const closed = ceremonyQ.data ? closedCards(ceremonyQ.data).length : 0;
+  const running = !drawn && closed > 0; // the public draw is under way
   const shown = pools.filter((p) => p.round === round + 1);
 
   const twice = defendedTwice(pools);
@@ -50,6 +57,10 @@ export function FinaleDrawPage() {
     await run(clearFinaleDraw);
   };
 
+  const startPublic = async () => {
+    if (await run(startCeremony)) navigate("/tirage");
+  };
+
   return (
     <PageMotion className="space-y-10">
       <PageHeader
@@ -57,7 +68,7 @@ export function FinaleDrawPage() {
         title="Tirage des deux tours"
         sub={drawn
           ? "Les poules des deux tours : qui défend, oppose et rapporte, à quelle heure."
-          : "Déclarez les deux journées de la finale, puis tirez les deux tours : au hasard, sauf qu'une équipe ne défend jamais deux fois le même problème."}
+          : "Déclarez les deux journées de la finale, puis ouvrez le tirage public : chaque équipe choisit une carte et découvre le problème qu'elle défend au tour 1. Le tour 2 se tire ensuite tout seul, au hasard, sauf qu'une équipe n'y défend jamais le même problème."}
       />
 
       {!drawn && (
@@ -66,7 +77,7 @@ export function FinaleDrawPage() {
           <BrutalCard className="p-5 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               {[0, 1].map((i) => (
-                <DaySlot key={days[i]?.id ?? `new-${i}`} round={i + 1} day={days[i]} canAdd={days.length === i} drawn={drawn} />
+                <DaySlot key={days[i]?.id ?? `new-${i}`} round={i + 1} day={days[i]} canAdd={days.length === i} drawn={drawn || running} />
               ))}
             </div>
             <p className="font-open text-sm" style={{ color: "var(--ink-soft)" }}>
@@ -87,7 +98,14 @@ export function FinaleDrawPage() {
             title="Tirage"
             right={
               <div className="flex flex-wrap gap-3">
-                <Btn variant="danger" size="sm" disabled={busy} onClick={() => setConfirmReopen(true)}>Rouvrir la liste des finalistes</Btn>
+                {running ? (
+                  <Btn variant="danger" size="sm" disabled={busy} onClick={() => setConfirmClear(true)}>Annuler le tirage public</Btn>
+                ) : (
+                  <>
+                    <Btn variant="danger" size="sm" disabled={busy} onClick={() => setConfirmReopen(true)}>Rouvrir la liste des finalistes</Btn>
+                    <Btn variant="ghost" size="sm" disabled={busy || !ready} onClick={() => run(drawFinale)}>Tout tirer d'un coup</Btn>
+                  </>
+                )}
               </div>
             }
           />
@@ -101,9 +119,15 @@ export function FinaleDrawPage() {
         {!drawn ? (
           <EmptyState
             icon={CalendarIcon}
-            title="Pas encore de tirage"
-            sub={days.length !== 2 ? "Déclarez d'abord les deux journées." : `${finalistTeams.length} finalistes à répartir.`}
-            action={<Btn disabled={busy || !ready} onClick={() => run(drawFinale)}>Tirer les deux tours</Btn>}
+            title={running ? "Tirage public en cours" : "Pas encore de tirage"}
+            sub={running
+              ? `Cartes ouvertes : ${cards.length - closed} sur ${cards.length}. Les poules apparaîtront ici après la dernière.`
+              : days.length !== 2
+                ? "Déclarez d'abord les deux journées."
+                : `${finalistTeams.length} cartes pour ${finalistTeams.length} finalistes. Le tirage s'ouvre sur une page à projeter ou à partager à l'écran.`}
+            action={running
+              ? <Btn onClick={() => navigate("/tirage")}>Reprendre le tirage public</Btn>
+              : <Btn disabled={busy || !ready} onClick={startPublic}>Ouvrir le tirage public</Btn>}
           />
         ) : (
           <div className="pools-grid pools-grid--finale gap-6">
@@ -136,18 +160,20 @@ export function FinaleDrawPage() {
       {confirmClear && (
         <Modal
           open
-          title="Effacer le tirage de la finale ?"
+          title={running ? "Annuler le tirage public ?" : "Effacer le tirage de la finale ?"}
           onClose={() => setConfirmClear(false)}
           width="min(32rem, calc(100vw - 2rem))"
           footer={
             <>
               <Btn variant="ghost" onClick={() => setConfirmClear(false)}>Non</Btn>
-              <Btn variant="danger" onClick={clear}>Effacer</Btn>
+              <Btn variant="danger" onClick={clear}>{running ? "Annuler le tirage" : "Effacer"}</Btn>
             </>
           }
         >
           <p className="font-open text-sm">
-            Les poules des deux tours disparaissent. Les journées et les duos restent, les duos sans passage.
+            {running
+              ? `Ce qui a été tiré est oublié (cartes ouvertes : ${cards.length - closed}). Un nouveau tirage public repartira de zéro, avec d'autres cartes.`
+              : "Les poules des deux tours disparaissent. Les journées et les duos restent, les duos sans passage."}
           </p>
         </Modal>
       )}

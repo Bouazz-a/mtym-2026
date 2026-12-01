@@ -994,3 +994,314 @@ textarea.focus-ring:focus,
 @media (prefers-reduced-motion: reduce) {
   .conflict-cell { animation: none; }
 }
+
+/* ─── The public draw of the finale (features/admin/ceremony) ─────────
+   A stage for a room: the forest fills the screen, the cards hold it. On a
+   large screen it fits without scrolling. */
+.ceremony {
+  min-height: 100dvh;
+  background: var(--forest);
+  color: var(--paper);
+  font-family: var(--font-body);
+}
+.ceremony-stage {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem clamp(1rem, 2vw, 2.5rem) 1.5rem;
+  gap: 1.25rem;
+}
+.ceremony-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.ceremony-logo { height: 1.5rem; }
+.ceremony-count { margin-left: auto; font-variant-numeric: tabular-nums; }
+.ceremony-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 0.9rem;
+  color: var(--paper);
+  text-decoration: underline;
+  text-decoration-color: var(--saffron);
+  text-underline-offset: 0.3em;
+}
+.ceremony-link:hover { color: var(--saffron); }
+.ceremony :focus-visible {
+  outline: 3px solid var(--saffron);
+  outline-offset: 3px;
+}
+
+.ceremony-main {
+  flex: 1;
+  display: grid;
+  gap: 1.25rem clamp(1.5rem, 2.5vw, 3rem);
+  grid-template: "call" auto "board" 1fr "side" auto / minmax(0, 1fr);
+}
+.ceremony-call { grid-area: call; }
+.ceremony-call h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(3rem, 7vw, 6rem);
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  color: var(--saffron);
+}
+.ceremony-call h1.ceremony-end {
+  font-size: clamp(2rem, 2.7vw, 2.75rem);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+.ceremony-name {
+  margin-top: 0.6rem;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.25rem;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.ceremony-ask { margin-top: 0.75rem; font-size: 1.05rem; max-width: 34ch; }
+.ceremony-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 4rem; /* choosing a card moves nothing */
+  margin-top: 0.75rem;
+}
+.ceremony-open {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3.25rem;
+  padding: 0 1.5rem;
+  background: var(--saffron);
+  color: var(--forest);
+  border-radius: 2px;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-size: 1.1rem;
+  transition: transform 160ms var(--ease-out), background-color 160ms ease-out;
+}
+.ceremony-open:hover { background: #ffbe3d; }
+.ceremony-open:active { transform: scale(0.97); }
+.ceremony-open:disabled { opacity: 0.6; }
+
+.ceremony-board {
+  grid-area: board;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+.ceremony-board > li { min-height: 6.5rem; display: flex; }
+.ceremony-card {
+  flex: 1;
+  border-radius: 3px;
+  font-family: var(--font-display);
+  color: var(--forest);
+}
+.ceremony-card--closed {
+  background: var(--forest-soft);
+  color: var(--paper);
+  border: 2px solid #4a8068;
+  font-weight: 900;
+  font-size: clamp(1.75rem, 2.6vw, 2.75rem);
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  transition: transform 220ms var(--ease-out), background-color 160ms ease-out, color 160ms ease-out, border-color 160ms ease-out;
+}
+.ceremony-card--closed:disabled { cursor: default; }
+@media (hover: hover) and (pointer: fine) {
+  .ceremony-card--closed:hover:not(:disabled) { border-color: var(--saffron); }
+}
+.ceremony-card--closed[aria-pressed="true"] {
+  background: var(--saffron);
+  border-color: var(--saffron);
+  color: var(--forest);
+  transform: translateY(-0.4rem) scale(1.05);
+}
+.ceremony-board > li.ceremony-card {
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 0.5rem 0.6rem;
+  line-height: 1.1;
+}
+.ceremony-card small { font-size: max(0.72rem, 0.75rem); font-weight: 700; }
+.ceremony-card strong { font-weight: 900; font-size: clamp(0.95rem, 1.15vw, 1.35rem); }
+.ceremony-card--open > span {
+  font-weight: 900;
+  font-size: clamp(1.75rem, 2.6vw, 2.75rem);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.ceremony-card--turn { animation: ceremony-turn 620ms var(--ease-out) both; }
+.ceremony-board > li.ceremony-card--both {
+  padding: 0;
+  overflow: hidden;
+  background: var(--forest-soft);
+  color: var(--paper);
+  justify-content: stretch;
+}
+.ceremony-card--both > strong { padding: 0.4rem 0.6rem; }
+.ceremony-card--both > span {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+  padding: 0 0.6rem;
+  color: var(--forest);
+  font-weight: 900;
+  font-size: clamp(1.1rem, 1.6vw, 1.75rem);
+  white-space: nowrap;
+}
+/* Round 2 unfolds under round 1, card after card (--turn: the card's place) */
+.ceremony-card--both > span + span {
+  border-top: 2px solid var(--forest);
+  transform-origin: top;
+  animation: ceremony-unfold 520ms var(--ease-out) calc(400ms + var(--turn) * 70ms) backwards;
+}
+@keyframes ceremony-turn { from { transform: perspective(60rem) rotateY(90deg); } }
+@keyframes ceremony-unfold { from { transform: perspective(40rem) rotateX(-90deg); } }
+
+.ceremony-side {
+  grid-area: side;
+  display: grid;
+  gap: 1rem;
+  align-content: end;
+}
+#ceremony-left { font-size: 0.9rem; margin-bottom: -0.65rem; }
+.ceremony-left { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.5rem; }
+.ceremony-left > div { display: flex; border: 2px solid #4a8068; border-radius: 3px; }
+.ceremony-left dt, .ceremony-left dd {
+  flex: 1;
+  padding: 0.3rem 0;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.ceremony-left dt { color: var(--forest); }
+.ceremony-next strong { font-family: var(--font-display); font-weight: 800; }
+.ceremony-other { display: grid; gap: 0.35rem; font-size: 0.9rem; }
+.ceremony-other select {
+  min-height: 2.75rem;
+  width: 100%;
+  padding: 0 0.6rem;
+  background: var(--forest-soft);
+  color: var(--paper);
+  border: 2px solid #6d9482;
+  border-radius: 3px;
+  font: inherit;
+}
+
+@media (min-width: 640px) {
+  .ceremony-board { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (min-width: 1024px) {
+  .ceremony-main {
+    grid-template: "call board" auto "side board" 1fr / minmax(16rem, 22rem) minmax(0, 1fr);
+  }
+  .ceremony-board { grid-template: repeat(4, minmax(6rem, 1fr)) / repeat(9, minmax(0, 1fr)); }
+  .ceremony-board > li { min-height: 0; }
+}
+@media (max-width: 639px) {
+  .ceremony-title, .ceremony-sound, .ceremony-fullscreen { display: none; }
+  .ceremony-bar { gap: 0.25rem 0.9rem; font-size: 0.8rem; }
+  .ceremony-bar .ceremony-link { font-size: 0.8rem; }
+  .ceremony-board > li.ceremony-card--open, .ceremony-card--both > span { padding-inline: 0.35rem; }
+}
+/* On a phone the called team and its button stay in sight over the cards */
+@media (max-width: 1023px) {
+  .ceremony-call {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--forest);
+    padding-block: 0.5rem;
+  }
+}
+
+.ceremony-campus {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  background: #0d1e2c;
+  transition: opacity 200ms ease-out;
+}
+.ceremony-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  animation: ceremony-in 200ms ease-out both;
+}
+.ceremony-reveal--plain { background: var(--forest); }
+@keyframes ceremony-in { from { opacity: 0; } }
+.ceremony-plain {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: min(34vw, 50vh);
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+.ceremony-verdict {
+  display: grid;
+  justify-items: center;
+  align-content: end;
+  gap: 0.5rem;
+  padding: 0 1rem clamp(1rem, 3.2vh, 2.4rem);
+  min-height: 13rem;
+  text-align: center;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(1.5rem, 3.2vw, 2.8rem);
+  line-height: 1.15;
+  text-wrap: balance;
+  text-shadow: 0 2px 10px rgb(10 28 22 / 55%);
+}
+.ceremony-verdict strong { font-weight: 900; color: var(--saffron); }
+.ceremony-where { font-size: clamp(0.95rem, 1.5vw, 1.3rem); font-weight: 600; }
+.ceremony-verdict .ceremony-open { margin-top: 0.3rem; text-shadow: none; }
+.ceremony-credit {
+  position: absolute;
+  top: 1rem;
+  right: 1rem;
+  max-width: 22rem;
+  padding: 0.35rem 0.6rem;
+  border-radius: 3px;
+  background: rgb(13 30 34 / 60%);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-align: right;
+  text-wrap: balance;
+}
+@media (max-height: 480px) {
+  .ceremony-verdict { min-height: 0; gap: 0.15rem; padding-bottom: 0.6rem; font-size: 1.2rem; }
+  .ceremony-where { font-size: 0.85rem; }
+  .ceremony-verdict .ceremony-open { min-height: 2.75rem; }
+}
+.ceremony-credit a { text-decoration: underline; text-underline-offset: 0.2em; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ceremony-card--turn,
+  .ceremony-card--both > span + span,
+  .ceremony-reveal { animation: none; }
+  .ceremony-card--closed, .ceremony-open, .ceremony-campus { transition: none; }
+  .ceremony-card--closed[aria-pressed="true"], .ceremony-open:active { transform: none; }
+}

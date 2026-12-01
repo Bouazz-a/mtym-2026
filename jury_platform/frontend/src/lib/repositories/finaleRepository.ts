@@ -1,4 +1,4 @@
-import type { FinalistList, PoolDetails } from "@/types";
+import type { Ceremony, FinalistList, PoolDetails } from "@/types";
 import { apiFetch } from "@/lib/api/client";
 
 // The finale: its 36 finalists (fixing them switches the platform over to
@@ -22,7 +22,22 @@ export function drawFinale(): Promise<PoolDetails[]> {
   return apiFetch("/finale/draw", { method: "POST" });
 }
 
-// Both rounds' pools
+// Both rounds' pools and the public draw, running or done
 export function clearFinaleDraw(): Promise<void> {
   return apiFetch<void>("/finale/draw", { method: "DELETE" });
+}
+
+// ─── The public draw ──────────────────────────────────────────────────
+
+export function getCeremony(): Promise<Ceremony | null> {
+  return apiFetch<Ceremony | null>("/finale/ceremony");
+}
+
+export function startCeremony(): Promise<Ceremony> {
+  return apiFetch<Ceremony>("/finale/ceremony", { method: "POST" });
+}
+
+// The last card also saves round 1 and draws round 2
+export function openCard(number: number, teamId: string): Promise<Ceremony> {
+  return apiFetch<Ceremony>(`/finale/ceremony/cards/${number}`, { method: "POST", body: { teamId } });
 }
