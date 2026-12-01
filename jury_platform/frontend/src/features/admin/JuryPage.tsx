@@ -11,7 +11,9 @@ import { getDuos } from "@/lib/repositories/duoRepository";
 import { getPools } from "@/lib/repositories/poolRepository";
 import { getTeams } from "@/lib/repositories/teamRepository";
 import type { Center } from "@/types";
-import { CENTERS, formatDay } from "@/utils/labels";
+import { formatDay, phaseCenters } from "@/utils/labels";
+import { usePhase } from "@/features/shared/PhaseContext";
+import { inPhase } from "@/lib/services/phase";
 import { DayJury } from "./DuoAssignment";
 
 // JuryPage — one center day at a time: form its jury duos, then give each
@@ -20,6 +22,7 @@ import { DayJury } from "./DuoAssignment";
 // *replace*, like the Tournoi page's center picker.
 
 export function JuryPage() {
+  const { phase } = usePhase();
   const [params, setParams] = useSearchParams();
   const accountsQ = useQuery({ queryKey: ["accounts"], queryFn: () => getAccounts() });
   const poolsQ = useQuery({ queryKey: ["pools"], queryFn: () => getPools() });
@@ -34,9 +37,9 @@ export function JuryPage() {
   const load = queryState(accountsQ, poolsQ, teamsQ, daysQ, duosQ);
   if (load.failed) return <LoadError onRetry={load.retry} />;
 
-  const pools = poolsQ.data ?? [];
-  const duos = duosQ.data ?? [];
-  const days = daysQ.data ?? []; // by center, then date
+  const pools = inPhase(poolsQ.data ?? [], phase);
+  const days = (daysQ.data ?? []).filter((d) => phaseCenters(phase).some((c) => c.value === d.center)); // by center, then date
+  const duos = (duosQ.data ?? []).filter((duo) => days.some((d) => d.id === duo.centerDayId));
   const jurors = (accountsQ.data ?? [])
     .filter((a) => a.isJuror) // jury accounts and admins who also judge
     .sort((a, b) => a.lastName.localeCompare(b.lastName));
@@ -44,7 +47,7 @@ export function JuryPage() {
   const withDuo = passages.filter((p) => p.duo).length;
   const inDuo = new Set(duos.flatMap((d) => d.members.map((m) => m.id)));
 
-  const centers = CENTERS.filter((c) => days.some((d) => d.center === c.value));
+  const centers = phaseCenters(phase).filter((c) => days.some((d) => d.center === c.value));
   const center = centers.find((c) => c.value === params.get("centre"))?.value ?? centers[0]?.value;
   const centerDays = days.filter((d) => d.center === center);
   const dayIndex = Math.max(0, centerDays.findIndex((d) => d.id === params.get("jour")));
@@ -88,9 +91,11 @@ export function JuryPage() {
       ) : (
         <>
           <div className="flex flex-wrap items-end gap-x-8 gap-y-4">
-            <Picker label="Centre">
-              <Segmented options={centers.map((c) => ({ value: c.value, label: c.label }))} value={center} onChange={(c) => select(c)} />
-            </Picker>
+            {centers.length > 1 && (
+              <Picker label="Centre">
+                <Segmented options={centers.map((c) => ({ value: c.value, label: c.label }))} value={center} onChange={(c) => select(c)} />
+              </Picker>
+            )}
             <Picker label="Jour">
               <Segmented
                 options={centerDays.map((d, i) => ({ value: d.id, label: `J${i + 1}, ${formatDay(d.date)}${dayProgress(d.id)}` }))}

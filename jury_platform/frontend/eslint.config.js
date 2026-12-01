@@ -38,6 +38,7 @@ export default defineConfig([
       'src/features/shared/widgets.tsx',
       'src/features/shared/SessionContext.tsx',
       'src/layout/BackgroundFX.tsx',
+      'src/features/shared/PhaseContext.tsx',
     ],
     rules: {
       'react-refresh/only-export-components': 'off',

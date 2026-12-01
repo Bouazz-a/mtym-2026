@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { MtymLogo } from "@/features/shared/widgets";
 import { useSession } from "@/features/shared/SessionContext";
+import { useFinalists } from "@/features/shared/PhaseContext";
 import { isNavMenu, navFor, type NavItem } from "./navigation";
 import { registerDarkRegion } from "./BackgroundFX";
 
@@ -24,7 +25,8 @@ export function SiteFooter() {
   const bandRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
 
-  const entries = navFor(user);
+  const { started } = useFinalists();
+  const entries = navFor(user, started);
   const pages = entries.filter((e): e is NavItem => !isNavMenu(e));
   // Each menu section is a group of links, titled like in the nav (the
   // menu's own label when the section has none)

@@ -1,8 +1,9 @@
 import { lazy, Suspense, useEffect } from "react";
-import { BrowserRouter, Routes, Route, Outlet } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Outlet, Navigate, useLocation } from "react-router-dom";
 import { SessionProvider, useSession } from "@/features/shared/SessionContext";
 import { LoginPage } from "@/features/shared/LoginPage";
 import { PageLoading } from "@/features/shared/primitives";
+import { ArchiveBanner, PhaseProvider, useFinalists } from "@/features/shared/PhaseContext";
 import { AppLayout } from "@/layout/AppLayout";
 import { JurorGuard, RoleGuard } from "@/layout/RoleGuard";
 
@@ -25,6 +26,7 @@ const pages = {
   MyReportsPage: () => import("@/features/jury/MyReportsPage"),
   AssignedReportPage: () => import("@/features/jury/AssignedReportPage"),
   ResetPasswordPage: () => import("@/features/shared/ResetPasswordPage"),
+  FinaleDashboard: () => import("@/features/admin/FinaleDashboard"),
 };
 const AdminDashboard = lazy(() => pages.AdminDashboard().then((m) => ({ default: m.AdminDashboard })));
 const TournamentPage = lazy(() => pages.TournamentPage().then((m) => ({ default: m.TournamentPage })));
@@ -42,12 +44,13 @@ const ConvocationsPage = lazy(() => pages.ConvocationsPage().then((m) => ({ defa
 const ReportAssignmentPage = lazy(() => pages.ReportAssignmentPage().then((m) => ({ default: m.ReportAssignmentPage })));
 const MyReportsPage = lazy(() => pages.MyReportsPage().then((m) => ({ default: m.MyReportsPage })));
 const AssignedReportPage = lazy(() => pages.AssignedReportPage().then((m) => ({ default: m.AssignedReportPage })));
+const FinaleDashboard = lazy(() => pages.FinaleDashboard().then((m) => ({ default: m.FinaleDashboard })));
 const ResetPasswordPage = lazy(() => pages.ResetPasswordPage().then((m) => ({ default: m.ResetPasswordPage })));
 
 // Once signed in, the other pages' code is fetched in the background (when
 // the browser is idle): moving to a page then never waits for a download.
 // A juror only ever gets the juror pages.
-const ADMIN_PAGES = [pages.AdminDashboard, pages.TournamentPage, pages.JuryPage, pages.AccountsPage, pages.ResultsPage, pages.JournalPage, pages.CriteriaPage, pages.EvaluationsPage, pages.ConvocationsPage, pages.ReportAssignmentPage];
+const ADMIN_PAGES = [pages.FinaleDashboard, pages.AdminDashboard, pages.TournamentPage, pages.JuryPage, pages.AccountsPage, pages.ResultsPage, pages.JournalPage, pages.CriteriaPage, pages.EvaluationsPage, pages.ConvocationsPage, pages.ReportAssignmentPage];
 const JUROR_PAGES = [pages.NotFoundPage, pages.JuryDashboard, pages.PracticePage, pages.PassagePage, pages.MyReportsPage, pages.AssignedReportPage];
 
 function usePreloadPages(role: "admin" | "jury" | undefined) {
@@ -75,13 +78,23 @@ export default function App() {
               <Route element={<RequireSession />}>
                 <Route index element={<HomeByRole />} />
                 <Route element={<RoleGuard allow={["admin"]} />}>
-                  <Route path="tournoi" element={<TournamentPage />} />
-                  <Route path="jury" element={<JuryPage />} />
-                  <Route path="rapports" element={<ReportAssignmentPage />} />
-                  <Route path="convocations" element={<ConvocationsPage />} />
-                  <Route path="criteres" element={<CriteriaPage />} />
-                  <Route path="notes" element={<EvaluationsPage />} />
-                  <Route path="resultats" element={<ResultsPage />} />
+                  {/* The finale once it has started, else the qualifiers */}
+                  <Route element={<CurrentPhase />}>
+                    <Route path="tournoi" element={<TournamentPage />} />
+                    <Route path="jury" element={<JuryPage />} />
+                    <Route path="rapports" element={<ReportAssignmentPage />} />
+                    <Route path="convocations" element={<ConvocationsPage />} />
+                    <Route path="criteres" element={<CriteriaPage />} />
+                    <Route path="notes" element={<QualifsOnly archive="/archives/notes"><EvaluationsPage /></QualifsOnly>} />
+                    <Route path="resultats" element={<QualifsOnly archive="/archives/resultats"><ResultsPage /></QualifsOnly>} />
+                  </Route>
+                  {/* The qualifiers, read only, once the finale has started */}
+                  <Route path="archives" element={<Archive />}>
+                    <Route path="tournoi" element={<TournamentPage />} />
+                    <Route path="jury" element={<JuryPage />} />
+                    <Route path="notes" element={<EvaluationsPage />} />
+                    <Route path="resultats" element={<ResultsPage />} />
+                  </Route>
                   <Route path="comptes" element={<AccountsPage />} />
                   <Route path="journal" element={<JournalPage />} />
                 </Route>
@@ -113,7 +126,47 @@ function RequireSession() {
   return <Outlet />;
 }
 
+// The admin pages of the current event
+function CurrentPhase() {
+  const { started, isLoading } = useFinalists();
+  if (isLoading) return <PageLoading />;
+  return (
+    <PhaseProvider phase={started ? "finale" : "qualifs"}>
+      <Outlet />
+    </PhaseProvider>
+  );
+}
+
+// Notes and Résultats of the finale come with its reports: until then, once
+// the finale has started, these addresses lead to the archive
+function QualifsOnly({ archive, children }: { archive: string; children: React.ReactNode }) {
+  const { started } = useFinalists();
+  return started ? <Navigate to={archive} replace /> : children;
+}
+
+// The qualifiers' pages, read only. Before the finale there is no archive:
+// its addresses lead to the live pages.
+function Archive() {
+  const { started, isLoading } = useFinalists();
+  if (isLoading) return <PageLoading />;
+  if (!started) return <ArchiveRedirect />;
+  return (
+    <PhaseProvider phase="qualifs" readOnly>
+      <ArchiveBanner />
+      <Outlet />
+    </PhaseProvider>
+  );
+}
+
+function ArchiveRedirect() {
+  const { pathname, search } = useLocation();
+  return <Navigate to={`${pathname.replace(/^\/archives/, "")}${search}`} replace />;
+}
+
 function HomeByRole() {
   const { role } = useSession();
-  return role === "admin" ? <AdminDashboard /> : <JuryDashboard />;
+  const { started, isLoading } = useFinalists();
+  if (role !== "admin") return <JuryDashboard />;
+  if (isLoading) return <PageLoading />;
+  return started ? <FinaleDashboard /> : <AdminDashboard />;
 }

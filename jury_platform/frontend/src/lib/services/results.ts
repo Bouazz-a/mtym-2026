@@ -95,6 +95,7 @@ export interface TeamResult {
 
 // Until the admin changes them (Critères page)
 export const DEFAULT_WEIGHTS: FinalWeights = {
+  phase: "qualifs",
   defender: 9,
   opponent: 3,
   reporter: 2,

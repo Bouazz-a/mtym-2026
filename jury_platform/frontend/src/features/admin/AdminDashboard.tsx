@@ -12,6 +12,7 @@ import { getOralEvaluations } from "@/lib/repositories/evaluationRepository";
 import { getPools } from "@/lib/repositories/poolRepository";
 import { getReportAssignments } from "@/lib/repositories/reportAssignmentRepository";
 import { localDate, scoped, stages } from "@/lib/services/dashboard";
+import { inPhase } from "@/lib/services/phase";
 import type { Center } from "@/types";
 import { CENTERS } from "@/utils/labels";
 import { ActivityWidget, ChoicesWidget, DayReadiness, JurorsWidget, ProblemsWidget, StagesWidget } from "./dashboard/widgets";
@@ -45,7 +46,7 @@ export function AdminDashboard() {
 
   const teams = teamsQ.data ?? [];
   const days = daysQ.data ?? [];
-  const pools = poolsQ.data ?? [];
+  const pools = inPhase(poolsQ.data ?? [], "qualifs"); // the qualifiers' dashboard
   const centers = CENTERS.filter((c) => teams.some((t) => t.center === c.value));
   const center = centers.find((c) => c.value === params.get("centre"))?.value ?? null;
   const pick = (c: Center | "") => setParams(c ? { centre: c } : {}, { replace: true });

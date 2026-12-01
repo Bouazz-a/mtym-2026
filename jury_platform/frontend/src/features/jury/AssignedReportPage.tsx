@@ -19,7 +19,7 @@ export function AssignedReportPage() {
   const queryClient = useQueryClient();
   const mineQ = useQuery({ queryKey: ["my-reports"], queryFn: getMyReports });
   const teamsQ = useQuery({ queryKey: ["teams"], queryFn: () => getTeams() });
-  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: getCriteria });
+  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: () => getCriteria() });
   const evalsQ = useQuery({ queryKey: ["report-evaluations", "mine"], queryFn: () => getReportEvaluations({ mine: true }) });
 
   if ([mineQ, teamsQ, criteriaQ, evalsQ].some((q) => q.isLoading)) return <PageLoading />;

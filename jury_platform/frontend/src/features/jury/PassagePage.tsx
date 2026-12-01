@@ -36,7 +36,7 @@ export function PassagePage() {
   const queryClient = useQueryClient();
   const passageQ = useQuery({ queryKey: ["passage", passageId], queryFn: () => getPassage(passageId), retry: false });
   const teamsQ = useQuery({ queryKey: ["teams"], queryFn: () => getTeams() });
-  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: getCriteria });
+  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: () => getCriteria() });
 
   // Not found or not the duo's: the passage isn't there for this juror.
   // Any other failure (network, server) can be retried.

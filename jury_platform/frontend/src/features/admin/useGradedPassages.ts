@@ -8,6 +8,7 @@ import { getPools } from "@/lib/repositories/poolRepository";
 import { getTeams } from "@/lib/repositories/teamRepository";
 import { defendedProblems, outsideList } from "@/lib/services/admissibility";
 import { DEFAULT_WEIGHTS, passageResults, writtenReportNotes } from "@/lib/services/results";
+import { inPhase } from "@/lib/services/phase";
 
 // What the Notes and Résultats pages share: the pools, the teams, every
 // evaluation and the final grade's weights, turned into per-passage results
@@ -20,13 +21,14 @@ const NONE: never[] = []; // the same empty list at every render, while a query 
 export function useGradedPassages() {
   const poolsQ = useQuery({ queryKey: ["pools"], queryFn: () => getPools() });
   const teamsQ = useQuery({ queryKey: ["teams"], queryFn: () => getTeams() });
-  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: getCriteria });
+  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: () => getCriteria() });
   const oralQ = useQuery({ queryKey: ["oral-evaluations"], queryFn: () => getOralEvaluations() });
   const reportQ = useQuery({ queryKey: ["report-evaluations"], queryFn: () => getReportEvaluations() });
-  const weightsQ = useQuery({ queryKey: ["final-weights"], queryFn: getFinalWeights });
+  const weightsQ = useQuery({ queryKey: ["final-weights"], queryFn: () => getFinalWeights() });
   const admissiblesQ = useQuery({ queryKey: ["admissibles"], queryFn: getAdmissibles });
 
-  const pools = poolsQ.data ?? NONE;
+  // The qualifiers only: the finale's notes and results come with part 2
+  const pools = useMemo(() => inPhase(poolsQ.data ?? NONE, "qualifs"), [poolsQ.data]);
   const teams = teamsQ.data ?? NONE;
   const weights = weightsQ.data ?? DEFAULT_WEIGHTS;
   const criteria = criteriaQ.data ?? NONE;

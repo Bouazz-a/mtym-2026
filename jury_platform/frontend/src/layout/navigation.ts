@@ -92,10 +92,52 @@ const JURY_MENU: NavMenu = {
   ],
 };
 
+// The admins' menus once the finale has started: the finale's pages, and the
+// qualifiers under « Archives », read only (Notes and Résultats of the finale
+// come with its reports)
+export const FINALE_ADMIN: NavEntry[] = [
+  { to: "/", label: "Tableau de bord" },
+  {
+    label: "Gestion du tournoi",
+    sections: [
+      {
+        title: "Logistique",
+        items: [
+          { to: "/tournoi", label: "Tirage des deux tours", description: "Journées de la finale et tirage des deux tours" },
+          { to: "/jury", label: "Affectation du jury", description: "Duos du jour et passages à juger" },
+          { to: "/rapports", label: "Affectation des rapports", description: "Rapports à corriger par chaque juré" },
+          { to: "/convocations", label: "Convocations", description: "Emails aux équipes : jour, problèmes, rapports" },
+        ],
+      },
+      {
+        title: "Scientifique",
+        items: [{ to: "/criteres", label: "Critères de notation", description: "Grilles de la finale, partie B des rapports" }],
+      },
+    ],
+  },
+  NAV.admin[2],
+  {
+    label: "Archives",
+    sections: [
+      {
+        title: "Qualifications 2026",
+        items: [
+          { to: "/archives/tournoi", label: "Tirage des poules", description: "Jours et poules de chaque centre" },
+          { to: "/archives/jury", label: "Jury", description: "Duos et passages de chaque jour" },
+          { to: "/archives/notes", label: "Notes", description: "Notes du jury, passage par passage" },
+          { to: "/archives/resultats", label: "Résultats et classements", description: "Notes finales, classements et admissibles" },
+        ],
+      },
+    ],
+  },
+];
+
 // The user's entries: its role's, plus the Jury menu for an admin who judges
-export function navFor(user: AuthUser | null): NavEntry[] {
+export function navFor(user: AuthUser | null, finaleStarted = false): NavEntry[] {
   if (!user) return [];
-  return user.role === "admin" && user.isJuror ? [...NAV.admin, JURY_MENU] : NAV[user.role];
+  const admin = finaleStarted ? FINALE_ADMIN : NAV.admin;
+  if (user.role !== "admin") return NAV[user.role];
+  return user.isJuror ? [...admin, JURY_MENU] : admin;
 }
 
 export const roleLabel = (user: AuthUser) =>

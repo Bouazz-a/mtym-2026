@@ -12,6 +12,7 @@ import { FINAL_PART_LABELS, FINAL_PARTS, type FinalPart } from "@/lib/services/r
 import type { Criterion, FinalWeights, PassageRole } from "@/types";
 import { QUALIFS_PROBLEMS } from "@/utils/labels";
 import { useAction } from "./useAction";
+import { usePhase } from "@/features/shared/PhaseContext";
 
 // CriteriaPage — the final grade's weights, then the grading grids.
 // Criteria (label, coefficient, theme) drive every jury grading screen, so
@@ -27,7 +28,11 @@ const ORAL_ROLES: { value: PassageRole; label: string }[] = [
 const CRITERIA_QUERIES = [["criteria"]];
 
 export function CriteriaPage() {
-  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: getCriteria });
+  const { phase } = usePhase();
+  const finale = phase === "finale";
+  const criteriaQ = useQuery({ queryKey: finale ? ["criteria", "finale"] : ["criteria"], queryFn: () => getCriteria(phase) });
+  // At the finale, each problem's part A (the qualifiers' grid) is shown for reference
+  const partAQ = useQuery({ queryKey: ["criteria"], queryFn: () => getCriteria(), enabled: finale });
   const [problem, setProblem] = useState(1);
   const [role, setRole] = useState<PassageRole>("defender");
   const { run, error } = useAction(CRITERIA_QUERIES);
@@ -41,6 +46,9 @@ export function CriteriaPage() {
   const reportCriteria = all
     .filter((c) => c.type === "report" && c.problemNumber === problem)
     .sort((a, b) => a.order - b.order);
+  const partA = (partAQ.data ?? [])
+    .filter((c) => c.type === "report" && c.problemNumber === problem)
+    .sort((a, b) => a.order - b.order);
   const oralCriteria = all
     .filter((c) => c.type === "oral" && c.role === role)
     .sort((a, b) => a.order - b.order);
@@ -48,7 +56,11 @@ export function CriteriaPage() {
 
   return (
     <PageMotion className="space-y-12">
-      <PageHeader eyebrow="Administration" title="Critères de notation" />
+      <PageHeader
+        eyebrow={finale ? "Finale" : "Administration"}
+        title="Critères de notation"
+        sub={finale ? "Les grilles et coefficients de la finale. Les rapports n'y sont notés que sur leur partie B." : undefined}
+      />
       {error && <Alert>{error}</Alert>}
 
       <FinalWeightsSection />
@@ -64,14 +76,23 @@ export function CriteriaPage() {
           />
           <CopyGrid from={problem} all={all} onCopied={setProblem} />
         </div>
-        <FadeIn key={problem} className="mt-5">
-          <CriterionGroup
-            criteria={reportCriteria}
-            outOf20
-            onAdd={() => run(() => createCriterion({
-              label: "Nouveau critère", coefficient: 1, type: "report", problemNumber: problem, order: nextOrder(reportCriteria),
-            }))}
-          />
+        <FadeIn key={problem} className="mt-5 space-y-6">
+          {finale && (
+            <div>
+              <PartTitle>Partie A, notée aux qualifications (non notée à la finale)</PartTitle>
+              <CriterionGroup criteria={partA} outOf20 readOnly />
+            </div>
+          )}
+          <div>
+            {finale && <PartTitle>Partie B, notée à la finale</PartTitle>}
+            <CriterionGroup
+              criteria={reportCriteria}
+              outOf20
+              onAdd={() => run(() => createCriterion({
+                label: "Nouveau critère", coefficient: 1, type: "report", problemNumber: problem, order: nextOrder(reportCriteria), phase,
+              }))}
+            />
+          </div>
         </FadeIn>
       </section>
 
@@ -82,7 +103,7 @@ export function CriteriaPage() {
           <CriterionGroup
             criteria={oralCriteria}
             onAdd={() => run(() => createCriterion({
-              label: "Nouveau critère", coefficient: 1, type: "oral", role, theme: "Débat", order: nextOrder(oralCriteria),
+              label: "Nouveau critère", coefficient: 1, type: "oral", role, theme: "Débat", order: nextOrder(oralCriteria), phase,
             }))}
           />
         </FadeIn>
@@ -95,8 +116,15 @@ export function CriteriaPage() {
 
 const WEIGHT_PARTS = FINAL_PARTS.map((key) => ({ key, label: FINAL_PART_LABELS[key] }));
 
+// The weights of the page's event: the finale has its own, copied from the
+// qualifiers' when its finalists were fixed
+function usePhaseWeights() {
+  const { phase } = usePhase();
+  return useQuery({ queryKey: phase === "finale" ? ["final-weights", "finale"] : ["final-weights"], queryFn: () => getFinalWeights(phase) });
+}
+
 function FinalWeightsSection() {
-  const weightsQ = useQuery({ queryKey: ["final-weights"], queryFn: getFinalWeights });
+  const weightsQ = usePhaseWeights();
   return (
     <section>
       <SectionHeading title="Note finale" />
@@ -113,6 +141,7 @@ function FinalWeightsSection() {
 }
 
 function WeightsEditor({ saved }: { saved: FinalWeights }) {
+  const { phase } = usePhase();
   const [draft, setDraft] = useState<Record<FinalPart, string>>(
     () => Object.fromEntries(WEIGHT_PARTS.map(({ key }) => [key, String(saved[key])])) as Record<FinalPart, string>,
   );
@@ -144,7 +173,7 @@ function WeightsEditor({ saved }: { saved: FinalWeights }) {
             />
           </label>
         ))}
-        <Btn size="sm" disabled={!dirty || !valid || busy} onClick={() => run(() => updateFinalWeights(values))}>
+        <Btn size="sm" disabled={!dirty || !valid || busy} onClick={() => run(() => updateFinalWeights(values, phase))}>
           Enregistrer
         </Btn>
       </div>
@@ -164,7 +193,7 @@ function WeightsEditor({ saved }: { saved: FinalWeights }) {
 // Each problem's weight in a team's written-report note, in %: the note is
 // the weighted average of its reports, each out of 20.
 function ProblemWeightsSection() {
-  const weightsQ = useQuery({ queryKey: ["final-weights"], queryFn: getFinalWeights });
+  const weightsQ = usePhaseWeights();
   if (!weightsQ.data) return null; // loading, or failed (FinalWeightsSection says why)
   // Remounted when the saved weights change, so the draft starts from them
   return (
@@ -178,6 +207,7 @@ function ProblemWeightsSection() {
 // Which reports make the written note: all of them, or the defended one
 // alone (the others then weigh nothing; their notes are kept)
 function ReportScope({ defendedOnly }: { defendedOnly: boolean }) {
+  const { phase } = usePhase();
   const { run, busy, error } = useAction([["final-weights"]]);
   return (
     <BrutalCard className="p-5 mb-6">
@@ -186,7 +216,7 @@ function ReportScope({ defendedOnly }: { defendedOnly: boolean }) {
         <Segmented
           options={[{ value: "all", label: "Tous les rapports" }, { value: "defended", label: "Rapport défendu seulement" }]}
           value={defendedOnly ? "defended" : "all"}
-          onChange={(v) => { if (!busy) run(() => updateFinalWeights({ reportDefendedOnly: v === "defended" })); }}
+          onChange={(v) => { if (!busy) run(() => updateFinalWeights({ reportDefendedOnly: v === "defended" }, phase)); }}
         />
       </div>
       <p className="font-open text-sm mt-4" style={{ color: "var(--ink-soft)" }}>
@@ -200,6 +230,7 @@ function ReportScope({ defendedOnly }: { defendedOnly: boolean }) {
 }
 
 function ProblemWeightsEditor({ saved }: { saved: Record<string, number> }) {
+  const { phase } = usePhase();
   const [draft, setDraft] = useState<Record<string, string>>(
     () => Object.fromEntries(QUALIFS_PROBLEMS.map((p) => [String(p), String(saved[String(p)] ?? 0)])),
   );
@@ -229,7 +260,7 @@ function ProblemWeightsEditor({ saved }: { saved: Record<string, number> }) {
           </label>
         ))}
         <Badge tone={valid ? "sage" : "saffron"}>Total : {filled ? `${String(Math.round(total * 100) / 100).replace(".", ",")} %` : "à compléter"}</Badge>
-        <Btn size="sm" disabled={!dirty || !valid || busy} onClick={() => run(() => updateFinalWeights({ problemWeights: values }))}>
+        <Btn size="sm" disabled={!dirty || !valid || busy} onClick={() => run(() => updateFinalWeights({ problemWeights: values }, phase))}>
           Enregistrer
         </Btn>
       </div>
@@ -248,6 +279,7 @@ function ProblemWeightsEditor({ saved }: { saved: Record<string, number> }) {
 // Copies the shown problem's grid onto another problem, replacing its
 // criteria (after a confirmation when it has some). Then shows the copy.
 function CopyGrid({ from, all, onCopied }: { from: number; all: Criterion[]; onCopied: (problem: number) => void }) {
+  const { phase } = usePhase();
   const others = QUALIFS_PROBLEMS.filter((p) => p !== from);
   const [to, setTo] = useState<number>(others[0]);
   const [confirm, setConfirm] = useState(false);
@@ -257,7 +289,7 @@ function CopyGrid({ from, all, onCopied }: { from: number; all: Criterion[]; onC
 
   const copy = async () => {
     setConfirm(false);
-    if (await run(() => copyReportCriteria(from, target))) onCopied(target);
+    if (await run(() => copyReportCriteria(from, target, phase))) onCopied(target);
   };
 
   return (
@@ -297,7 +329,7 @@ function CopyGrid({ from, all, onCopied }: { from: number; all: Criterion[]; onC
 
 // ─── Criterion group ──────────────────────────────────────────────────
 
-function CriterionGroup({ criteria, onAdd, outOf20 = false }: { criteria: Criterion[]; onAdd: () => void; outOf20?: boolean }) {
+function CriterionGroup({ criteria, onAdd, outOf20 = false, readOnly = false }: { criteria: Criterion[]; onAdd?: () => void; outOf20?: boolean; readOnly?: boolean }) {
   const totalCoef = criteria.reduce((s, c) => s + Math.max(c.coefficient, 0), 0);
   return (
     <BrutalCard className="overflow-hidden">
@@ -313,22 +345,45 @@ function CriterionGroup({ criteria, onAdd, outOf20 = false }: { criteria: Criter
 
       {criteria.length === 0 ? (
         <p className="font-open text-sm italic px-4 py-5" style={{ color: "var(--ink-faint)" }}>
-          Aucun critère. Ajoutez-en un ci-dessous.
+          {readOnly ? "Aucun critère." : "Aucun critère. Ajoutez-en un ci-dessous."}
         </p>
       ) : (
         <ul className="striped-rows">
           {criteria.map((c, i) => (
             <li key={c.id} style={{ borderTop: i === 0 ? undefined : "1px solid var(--border)" }}>
-              <CriterionRowEditor criterion={c} />
+              {readOnly ? <CriterionRowView criterion={c} /> : <CriterionRowEditor criterion={c} />}
             </li>
           ))}
         </ul>
       )}
 
-      <div className="px-4 py-3" style={{ borderTop: "1px solid var(--border)", background: "var(--paper-2)" }}>
-        <Btn variant="ghost" size="sm" onClick={onAdd}>Ajouter un critère</Btn>
-      </div>
+      {onAdd && (
+        <div className="px-4 py-3" style={{ borderTop: "1px solid var(--border)", background: "var(--paper-2)" }}>
+          <Btn variant="ghost" size="sm" onClick={onAdd}>Ajouter un critère</Btn>
+        </div>
+      )}
     </BrutalCard>
+  );
+}
+
+// A part's title above its grid (finale only)
+function PartTitle({ children }: { children: string }) {
+  return (
+    <div className="font-mont text-tiny uppercase tracking-widest mb-2" style={{ color: "var(--saffron-dark)", fontWeight: 800 }}>
+      {children}
+    </div>
+  );
+}
+
+// A criterion shown, not edited (part A at the finale)
+function CriterionRowView({ criterion }: { criterion: Criterion }) {
+  return (
+    <div className="px-4 py-3 flex items-baseline justify-between gap-4">
+      <span className="font-open text-sm" style={{ color: "var(--ink)" }}>{criterion.label}</span>
+      <span className="font-mont text-xs tabular-nums" style={{ color: "var(--ink-soft)", fontWeight: 700 }}>
+        coef. {String(criterion.coefficient).replace(".", ",")}
+      </span>
+    </div>
   );
 }
 

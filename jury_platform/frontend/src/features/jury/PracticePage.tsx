@@ -44,7 +44,7 @@ const PARTNER = { id: "practice-partner", firstName: "Votre", lastName: "binôme
 export function PracticePage() {
   const { user } = useSession();
   const [params] = useSearchParams();
-  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: getCriteria });
+  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: () => getCriteria() });
   useJuryGuide("practice", !criteriaQ.isLoading && params.get("guide") === "1", user?.id);
 
   if (criteriaQ.isLoading) return <PageLoading />;

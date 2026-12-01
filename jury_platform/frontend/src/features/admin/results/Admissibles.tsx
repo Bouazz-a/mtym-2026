@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { usePhase } from "@/features/shared/PhaseContext";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { Alert, Btn, BrutalCard, Field, Input, Modal } from "@/features/shared/primitives";
@@ -51,6 +52,7 @@ export function AdmissiblesPanel({
   played: number; // the teams that played: λ max is played / n
 }) {
   const [modal, setModal] = useState<"fix" | "reopen" | null>(null);
+  const { readOnly } = usePhase();
   // "3,82": λ max is rarely round, and is cut (not rounded) to what is accepted
   const maxText = typed.lambdaMax === null ? null : frStat(Math.floor(typed.lambdaMax * 100) / 100, Number.isInteger(typed.lambdaMax) ? 0 : 2);
   const quads = (ids: string[]) => ids.map((id) => teamById.get(id)?.quadrigram ?? "?").join(", ");
@@ -66,9 +68,11 @@ export function AdmissiblesPanel({
               {list.teamIds.length} équipes (n = {list.places}, λ = {lambdaText(list.lambda)}), arrêtée le {dateText(list.fixedAt)} par {list.fixedBy}.
               Seuls leurs autres rapports sont à corriger ; ceux des autres équipes comptent 0, le rapport défendu à part.
             </span>
-            <Btn variant="danger" size="sm" onClick={() => setModal("reopen")}>Rouvrir la liste</Btn>
+            {!readOnly && <Btn variant="danger" size="sm" onClick={() => setModal("reopen")}>Rouvrir la liste</Btn>}
           </div>
         </Alert>
+      ) : readOnly ? (
+        <p className="font-open text-sm" style={{ color: "var(--ink-soft)" }}>Aucune liste des admissibles n'a été arrêtée.</p>
       ) : (
         <BrutalCard withCorners={false} className="p-5">
           <div className="flex flex-wrap items-end gap-x-8 gap-y-4">

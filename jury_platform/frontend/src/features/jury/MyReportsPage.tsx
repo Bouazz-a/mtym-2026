@@ -47,7 +47,7 @@ export function MyReportsPage() {
   const { user } = useSession();
   const mineQ = useQuery({ queryKey: ["my-reports"], queryFn: getMyReports });
   const teamsQ = useQuery({ queryKey: ["teams"], queryFn: () => getTeams() });
-  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: getCriteria });
+  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: () => getCriteria() });
   const evalsQ = useQuery({ queryKey: ["report-evaluations", "mine"], queryFn: () => getReportEvaluations({ mine: true }) });
   const roomy = useMediaQuery("(min-width: 640px)"); // on a phone the figures share one compact card (StatStrip)
 

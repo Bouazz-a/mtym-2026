@@ -11,6 +11,7 @@ import { centerLabel } from "@/utils/labels";
 import { slotTime } from "@/utils/schedule";
 import { defendedProblems, outsideList } from "./admissibility";
 import { buildPoolSheets } from "./poolsExport";
+import { inPhase } from "./phase";
 import { passageResults, percent, teamResults, writtenReportNotes, type NoteSet } from "./results";
 
 // exportService — the grades workbook (admin). Every sheet carries readable
@@ -26,12 +27,13 @@ import { passageResults, percent, teamResults, writtenReportNotes, type NoteSet 
 const ROLE_LABEL = { defender: "Défenseur", opponent: "Opposant", reporter: "Rapporteur", extra: "Observateur" } as const;
 
 export async function exportGradesXlsx(): Promise<void> {
-  const [pools, teams, criteria, oral, report, accounts, weights, admissibles] = await Promise.all([
+  const [allPools, teams, criteria, oral, report, accounts, weights, admissibles] = await Promise.all([
     getPools(), getTeams(), getCriteria(), getOralEvaluations(), getReportEvaluations(), getAccounts(), getFinalWeights(), getAdmissibles(),
   ]);
   const teamById = new Map(teams.map((t) => [t.id, t]));
   const nameById = new Map(accounts.map((a) => [a.id, `${a.firstName} ${a.lastName}`]));
   const criterionById = new Map(criteria.map((c) => [c.id, c]));
+  const pools = inPhase(allPools, "qualifs"); // the grades workbook is the qualifiers'
   const passageById = new Map(pools.flatMap((pool) => pool.passages.map((p) => [p.id, { pool, passage: p }])));
   const results = passageResults(pools, criteria, oral, report);
   const quad = (id: string | null | undefined) => (id ? teamById.get(id)?.quadrigram ?? "" : "");

@@ -19,6 +19,7 @@ import { drawnTeamIds } from "@/utils/teams";
 import { DayDraw } from "./DayDraw";
 import { ExportButton } from "./ExportButton";
 import { useAction, TOURNAMENT_QUERIES } from "./useAction";
+import { usePhase } from "@/features/shared/PhaseContext";
 import { useExport } from "./useExport";
 
 // TournamentPage — qualifications, one center at a time:
@@ -26,6 +27,7 @@ import { useExport } from "./useExport";
 //   "Répartir"), 3. draw each day's pools, 4. adjust them by hand.
 
 export function TournamentPage() {
+  const { readOnly } = usePhase();
   const [params, setParams] = useSearchParams();
   const center = (CENTERS.find((c) => c.value === params.get("centre"))?.value ?? "casablanca") as Center;
   const setCenter = (c: Center) => setParams({ centre: c }, { replace: true });
@@ -98,7 +100,7 @@ export function TournamentPage() {
           />
         ) : (
           <>
-            <DaysSection center={center} days={days} withoutDay={withoutDay} />
+            {!readOnly && <DaysSection center={center} days={days} withoutDay={withoutDay} />}
             <TeamsSection teams={centerTeams} days={days} pools={pools} />
             {days.map((day, i) => (
               <DayDraw
@@ -215,6 +217,7 @@ function DayRow({ day, index }: { day: CenterDay; index: number }) {
 // ─── Teams of the center and their day ────────────────────────────────
 
 function TeamsSection({ teams, days, pools }: { teams: Team[]; days: CenterDay[]; pools: PoolDetails[] }) {
+  const { readOnly } = usePhase();
   const [onlyWithoutDay, setOnlyWithoutDay] = useState(false);
   const [viewing, setViewing] = useState<{ id: string; title: string } | null>(null); // the report open in the modal
   const { run, error } = useAction(TOURNAMENT_QUERIES);
@@ -294,7 +297,7 @@ function TeamsSection({ teams, days, pools }: { teams: Team[]; days: CenterDay[]
                     <td style={{ borderRight: "none" }}>
                       <Select
                         value={team.centerDayId ?? ""}
-                        disabled={locked}
+                        disabled={locked || readOnly}
                         title={locked ? "Déjà dans une poule : annulez le tirage de son jour pour la déplacer" : undefined}
                         onChange={(e) => run(() => setTeamDay(team.id, e.target.value || null))}
                       >

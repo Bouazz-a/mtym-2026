@@ -14,6 +14,8 @@ import { quantile, ranking } from "@/lib/services/stats";
 import type { AdmissibleList, FinalWeights, Team } from "@/types";
 import { centerLabel } from "@/utils/labels";
 import { AdmissiblesPanel } from "./Admissibles";
+import { FinalistsPanel } from "./Finalists";
+import { useFinalists, usePhase } from "@/features/shared/PhaseContext";
 import { SignedBar } from "./charts";
 import { placeText, signedText } from "./text";
 
@@ -89,6 +91,8 @@ export function Rankings({
   weights: FinalWeights;
 }) {
   const [params, setParams] = useSearchParams();
+  const { readOnly } = usePhase();
+  const { started } = useFinalists();
   const order: Order = params.get("ordre") === "admissibilite" ? "admissibilite" : "finale";
   // n and λ, typed as text (λ takes a decimal comma). The address follows a
   // moment later, without piling up history.
@@ -169,6 +173,8 @@ export function Rankings({
         dire qu'elle est 5 places plus haut à l'oral qu'à l'écrit, et −5 qu'elle est 5 places plus haut à l'écrit. Les filtres ne changent pas
         les places.
       </p>
+
+      {!readOnly && !started && order === "finale" && <FinalistsPanel list={list} teamById={teamById} />}
 
       <AdmissiblesPanel
         list={admissibles}

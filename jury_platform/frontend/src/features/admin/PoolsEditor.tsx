@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { usePhase } from "@/features/shared/PhaseContext";
 import { Alert, Badge, Btn, BrutalCard, Field, Input, Modal, Select } from "@/features/shared/primitives";
 import { ROLE_PALETTE } from "@/features/shared/widgets";
 import { deletePool, savePool, updatePassage } from "@/lib/repositories/poolRepository";
@@ -44,6 +45,7 @@ export function PoolCard({
   onEdit?: (on: boolean) => void;
 }) {
   const [passageEdit, setPassageEdit] = useState<Passage | null>(null);
+  const { readOnly } = usePhase();
   const repeated = repeatedDuos(pool);
   const withDuo = pool.passages.filter((p) => p.duo).length;
   const poolTeams = [...new Set(pool.passages.map((p) => p.defenderTeamId))]
@@ -163,7 +165,7 @@ export function PoolCard({
                     )}
                   </td>
                   <td style={{ borderRight: "none" }}>
-                    <Btn variant="ghost" size="sm" onClick={() => setPassageEdit(p)}>Éditer</Btn>
+                    {!readOnly && <Btn variant="ghost" size="sm" onClick={() => setPassageEdit(p)}>Éditer</Btn>}
                   </td>
                 </tr>
               );

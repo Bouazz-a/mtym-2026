@@ -14,7 +14,8 @@ import {
 } from "@/lib/repositories/mailingRepository";
 import { errorMessage } from "@/lib/services/errors";
 import type { Center, CenterDay, MailingAttachment, MailingRole, MailTemplate, MailTemplateInfo, TeamMailingRow } from "@/types";
-import { CENTERS, formatDay } from "@/utils/labels";
+import { formatDay, phaseCenters } from "@/utils/labels";
+import { usePhase } from "@/features/shared/PhaseContext";
 
 // ConvocationsPage — one email per team before its day: the date, its
 // center, its timetable, the problem it defends (upload the presentation),
@@ -25,6 +26,7 @@ import { CENTERS, formatDay } from "@/utils/labels";
 // to write (« Modifier le mail »); the rest is generated.
 
 export function ConvocationsPage() {
+  const { phase } = usePhase();
   const [params, setParams] = useSearchParams();
   const queryClient = useQueryClient();
   const daysQ = useQuery({ queryKey: ["center-days"], queryFn: () => getCenterDays() });
@@ -37,9 +39,23 @@ export function ConvocationsPage() {
 
   if (daysQ.isLoading) return <PageLoading />;
   if (daysQ.isError) return <LoadError onRetry={() => daysQ.refetch()} />;
+  // shortcut: the finale's convocations cover both days and go to the finalist
+  // students, a status the main site doesn't have yet; they come with part 2
+  if (phase === "finale") {
+    return (
+      <PageMotion className="space-y-10">
+        <PageHeader eyebrow="Gestion du tournoi" title="Convocations" sub="Un email par équipe finaliste avant la finale." />
+        <EmptyState
+          icon={CalendarIcon}
+          title="Pas encore de convocations pour la finale"
+          sub="Elles couvriront les deux journées et partiront aux élèves finalistes, dès que le site principal leur donnera ce statut."
+        />
+      </PageMotion>
+    );
+  }
 
   const days = daysQ.data ?? [];
-  const centers = CENTERS.filter((c) => days.some((d) => d.center === c.value));
+  const centers = phaseCenters(phase).filter((c) => days.some((d) => d.center === c.value));
   const center = centers.find((c) => c.value === params.get("centre"))?.value ?? centers[0]?.value;
   const centerDays = days.filter((d) => d.center === center);
   const dayIndex = Math.max(0, centerDays.findIndex((d) => d.id === params.get("jour")));

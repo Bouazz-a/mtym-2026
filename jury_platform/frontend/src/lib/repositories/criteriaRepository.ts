@@ -1,13 +1,15 @@
-import type { Criterion } from "@/types";
+import type { Criterion, Phase } from "@/types";
 import { apiFetch } from "@/lib/api/client";
 
 // The grading grids: one per report problem, one per graded oral role.
 
-export function getCriteria(): Promise<Criterion[]> {
-  return apiFetch<Criterion[]>("/criteria");
+// The qualifiers' criteria unless the finale's are asked for
+export function getCriteria(phase: Phase = "qualifs"): Promise<Criterion[]> {
+  return apiFetch<Criterion[]>("/criteria", { params: { phase } });
 }
 
-export function createCriterion(data: Omit<Criterion, "id">): Promise<Criterion> {
+// Without a phase the server files it under the qualifiers
+export function createCriterion(data: Omit<Criterion, "id" | "phase"> & Partial<Pick<Criterion, "phase">>): Promise<Criterion> {
   return apiFetch<Criterion>("/criteria", { method: "POST", body: data });
 }
 
@@ -17,8 +19,8 @@ export function updateCriterion(id: string, patch: Partial<Omit<Criterion, "id">
 
 // Problem `to`'s report grid becomes a copy of problem `from`'s (its own
 // criteria are replaced). Refused once grades use the grid it replaces.
-export function copyReportCriteria(from: number, to: number): Promise<Criterion[]> {
-  return apiFetch<Criterion[]>("/criteria/copy", { method: "POST", body: { from, to } });
+export function copyReportCriteria(from: number, to: number, phase: Phase = "qualifs"): Promise<Criterion[]> {
+  return apiFetch<Criterion[]>("/criteria/copy", { method: "POST", body: { from, to, phase } });
 }
 
 // Refused once grades use the criterion.

@@ -6,6 +6,7 @@ import { jurorSpecialties } from "@/utils/duos";
 import { formatDay, QUALIFS_PROBLEMS } from "@/utils/labels";
 import { DayTimetable } from "./JuryTimetable";
 import { ScheduleEditor } from "./ScheduleEditor";
+import { usePhase } from "@/features/shared/PhaseContext";
 import { DUO_QUERIES, useAction } from "./useAction";
 
 // One center day: form its jury duos (two jurors or more) and give each one
@@ -32,6 +33,7 @@ export function DayJury({
   jurors: Account[];
   teamById: Map<string, Team>;
 }) {
+  const { readOnly } = usePhase();
   const [warnings, setWarnings] = useState<string[]>([]);
   const [draft, setDraft] = useState<ScheduleSlot[] | null>(null); // hours being edited
   const [activeSlot, setActiveSlot] = useState<number | null>(null);
@@ -61,7 +63,7 @@ export function DayJury({
                 onWarnings={setWarnings}
               />
             ))}
-            <NewDuoRow dayId={day.id} jurors={jurors} allDuos={allDuos} busyJurors={busyJurors} onWarnings={setWarnings} />
+            {!readOnly && <NewDuoRow dayId={day.id} jurors={jurors} allDuos={allDuos} busyJurors={busyJurors} onWarnings={setWarnings} />}
           </ul>
         </BrutalCard>
       </section>
@@ -75,7 +77,7 @@ export function DayJury({
                 <Badge tone={withDuo === passages.length ? "sage" : "saffron"}>
                   {withDuo}/{passages.length} passages avec un duo
                 </Badge>
-                <AutoAssign day={day} pools={pools} duos={duos} onWarnings={setWarnings} />
+                {!readOnly && <AutoAssign day={day} pools={pools} duos={duos} onWarnings={setWarnings} />}
               </div>
             )
           }
@@ -87,9 +89,11 @@ export function DayJury({
             </Alert>
           </div>
         )}
-        <div className="mb-6">
-          <ScheduleEditor day={day} schedule={schedule} onDraft={setDraft} onActive={setActiveSlot} />
-        </div>
+        {!readOnly && (
+          <div className="mb-6">
+            <ScheduleEditor day={day} schedule={schedule} onDraft={setDraft} onActive={setActiveSlot} />
+          </div>
+        )}
         {pools.length === 0 ? (
           <BrutalCard className="p-6" withCorners={false} style={{ borderStyle: "dashed", boxShadow: "none" }}>
             <p className="font-open text-sm italic" style={{ color: "var(--ink-faint)" }}>
@@ -339,6 +343,7 @@ function DuoRow({
   onWarnings: (w: string[]) => void;
 }) {
   const { run, busy, error } = useAction(DUO_QUERIES);
+  const { readOnly } = usePhase();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const ids = duo.members.map((m) => m.id);
   // Problems from the jurors' other duos
@@ -356,11 +361,11 @@ function DuoRow({
   return (
     <li>
       <DuoLayout badge={<Badge tone="dark">Duo {duo.number}</Badge>}>
-        <JurorSelects ids={ids} jurors={jurors} unavailable={busyJurors} specialtyOf={specialtyOf} disabled={busy} onChange={change} />
+        <JurorSelects ids={ids} jurors={jurors} unavailable={busyJurors} specialtyOf={specialtyOf} disabled={busy || readOnly} onChange={change} />
         <>
           <ProblemSelect
             value={duo.problemNumber}
-            disabled={busy}
+            disabled={busy || readOnly}
             onChange={(problemNumber) => run(() => updateDuo(duo.id, { problemNumber }))}
           />
           {/* The deletion is asked in the place of the count and the button:
@@ -374,9 +379,11 @@ function DuoRow({
             <span className="font-mont text-micro uppercase tracking-widest" style={{ color: "var(--ink-soft)", fontWeight: 800, minWidth: "5.5rem" }}>
               {passages} passage{passages > 1 ? "s" : ""}
             </span>
-            <Btn variant="danger" size="sm" title="Ses passages repasseront « sans duo »" onClick={() => setConfirmDelete(true)}>
-              Supprimer
-            </Btn>
+            {!readOnly && (
+              <Btn variant="danger" size="sm" title="Ses passages repasseront « sans duo »" onClick={() => setConfirmDelete(true)}>
+                Supprimer
+              </Btn>
+            )}
           </ConfirmInPlace>
         </>
       </DuoLayout>

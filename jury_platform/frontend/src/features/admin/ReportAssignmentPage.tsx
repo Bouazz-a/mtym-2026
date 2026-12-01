@@ -10,6 +10,7 @@ import { useColumnFilters } from "@/features/shared/useColumnFilters";
 import { DocumentIcon } from "@/features/shared/icons";
 import { EmptyState, LoadError, StatCard } from "@/features/shared/widgets";
 import { queryState } from "@/features/shared/queryState";
+import { usePhase } from "@/features/shared/PhaseContext";
 import { getAccounts } from "@/lib/repositories/accountRepository";
 import { getCriteria } from "@/lib/repositories/criteriaRepository";
 import { getReportEvaluations } from "@/lib/repositories/evaluationRepository";
@@ -54,10 +55,28 @@ const FILTER_COLUMNS: FilterColumn<Row>[] = [
 ];
 
 export function ReportAssignmentPage() {
+  // shortcut: the finale's reports come with their import (part 2); until
+  // then the qualifier ones are archived and nothing is handed out
+  if (usePhase().phase === "finale") {
+    return (
+      <PageMotion className="space-y-10">
+        <PageHeader eyebrow="Gestion du tournoi" title="Affectation des rapports" sub="Les rapports de la finale, partie B, à corriger par chaque juré." />
+        <EmptyState
+          icon={DocumentIcon}
+          title="Pas encore de rapports pour la finale"
+          sub="Ils apparaîtront ici une fois importés du site principal, qui doit d'abord leur donner un type à part."
+        />
+      </PageMotion>
+    );
+  }
+  return <QualifierReports />;
+}
+
+function QualifierReports() {
   const boardQ = useQuery({ queryKey: ["report-assignments"], queryFn: getReportAssignments });
   const teamsQ = useQuery({ queryKey: ["teams"], queryFn: () => getTeams() });
   const accountsQ = useQuery({ queryKey: ["accounts"], queryFn: () => getAccounts() });
-  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: getCriteria });
+  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: () => getCriteria() });
   const evalsQ = useQuery({ queryKey: ["report-evaluations"], queryFn: () => getReportEvaluations() });
 
   if ([boardQ, teamsQ, accountsQ, criteriaQ, evalsQ].some((q) => q.isLoading)) return <PageLoading />;

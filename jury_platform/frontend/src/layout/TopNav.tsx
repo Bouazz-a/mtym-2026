@@ -6,6 +6,7 @@ import { Popover } from "@/features/shared/primitives";
 import { CHEVRON_TURN, slideFrom } from "@/features/shared/motion";
 import { ChangePasswordModal } from "@/features/shared/ChangePasswordModal";
 import { ChevronDownIcon } from "@/features/shared/icons";
+import { useFinalists } from "@/features/shared/PhaseContext";
 import { isCurrentPage, isNavMenu, navFor, navPages, planningPath, roleLabel, type NavItem, type NavMenu } from "./navigation";
 
 // TopNav — fixed dark top bar. Brand on the left, nav links and menus in
@@ -24,7 +25,8 @@ export function TopNav() {
   const [passwordOpen, setPasswordOpen] = useState(false);
   const chipRef = useRef<HTMLButtonElement>(null);
 
-  const items = navFor(user);
+  const { started } = useFinalists();
+  const items = navFor(user, started);
   const initials = user ? `${user.firstName[0] ?? ""}${user.lastName[0] ?? ""}`.toUpperCase() : "";
 
   return (

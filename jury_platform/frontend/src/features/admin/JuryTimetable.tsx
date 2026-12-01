@@ -1,4 +1,5 @@
 import { Fragment, useState } from "react";
+import { usePhase } from "@/features/shared/PhaseContext";
 import { Alert, Badge, Btn, Modal } from "@/features/shared/primitives";
 import { RoleLine } from "@/features/shared/widgets";
 import { setPassageDuo } from "@/lib/repositories/poolRepository";
@@ -277,6 +278,8 @@ function DuoPicker({
   onWarnings: (w: string[]) => void;
 }) {
   const { run, busy, error } = useAction(DUO_QUERIES);
+  const { readOnly } = usePhase();
+  const locked = busy || readOnly;
   const n = passage.slot;
   const slot = schedule[n - 1];
   const quad = (id: string) => teamById.get(id)?.quadrigram ?? "?";
@@ -324,7 +327,7 @@ function DuoPicker({
                 <DuoOption
                   key={duo.id}
                   selected={passage.duo?.id === duo.id}
-                  disabled={busy}
+                  disabled={locked}
                   onSelect={() => choose(duo.id)}
                   title={duoLabel(duo)}
                   sub={duoMembers(duo)}
@@ -336,7 +339,7 @@ function DuoPicker({
                 </DuoOption>
               );
             })}
-            <DuoOption selected={!passage.duo} disabled={busy} onSelect={() => choose(null)} title="Aucun duo" />
+            <DuoOption selected={!passage.duo} disabled={locked} onSelect={() => choose(null)} title="Aucun duo" />
           </div>
         )}
       </div>

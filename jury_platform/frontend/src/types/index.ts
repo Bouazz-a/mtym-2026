@@ -9,7 +9,10 @@ export type Center =
   | "agadir"
   | "fez"
   | "oujda"
-  | "online";
+  | "online"
+  | "finale"; // the finale: one more "center", with its two days
+// Which event something belongs to: the qualifiers (now an archive) or the finale
+export type Phase = "qualifs" | "finale";
 export type PassageRole = "defender" | "opponent" | "reporter" | "extra";
 export type EvaluationType = "report" | "oral";
 export type Round = 1 | 2; // qualifs are round 1; round 2 only exists in the finale
@@ -164,6 +167,7 @@ export interface Criterion {
   theme?: string | null; // grouping label, e.g. "Débat", "Malus"
   description?: string | null; // what it looks at: shown to jurors on hover/click of its title
   order: number;
+  phase: Phase; // report criteria: qualifs = « Partie A », finale = « Partie B »
 }
 
 // Grades are success rates in 0..1; a criterion's note is score × coefficient.
@@ -198,6 +202,7 @@ export interface ReportEvaluation {
 
 // A team's final grade = Σ weight × note (each note as % of its grid) / Σ weights
 export interface FinalWeights {
+  phase: Phase;
   defender: number;
   opponent: number;
   reporter: number;
@@ -244,6 +249,14 @@ export interface AdmissibleList {
   teamIds: string[]; // in the order of the ranking
   fixedAt: string;
   fixedBy: string; // the admin's name at that moment
+}
+
+// The 36 finalists: once fixed, the platform runs the finale and the
+// qualifiers are a read-only archive
+export interface FinalistList {
+  teamIds: string[]; // in the order of the ranking
+  fixedAt: string;
+  fixedBy: string;
 }
 
 // What fixing a list does to the reports already handed out

@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { usePhase } from "@/features/shared/PhaseContext";
 import { useQueryClient } from "@tanstack/react-query";
 import { Alert, Btn, Modal } from "@/features/shared/primitives";
 import { GradingCard } from "@/features/jury/GradingCard";
@@ -28,6 +29,8 @@ const TOUCHED = [["oral-evaluations"], ["report-evaluations"], ["report-assignme
 
 export function NoteActions({ note }: { note: EditableNote }) {
   const [open, setOpen] = useState<"edit" | "delete" | null>(null);
+  const { readOnly } = usePhase();
+  if (readOnly) return null; // the archive: notes are read, never changed
   const link = "font-mont text-tiny uppercase tracking-widest underline underline-offset-2 py-1 focus-ring";
   return (
     <>

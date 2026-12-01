@@ -8,6 +8,7 @@ import { SwapIcon } from "@/features/shared/icons";
 import { formatDay } from "@/utils/labels";
 import { choiceRank, hasFinalReport, ordinal } from "@/utils/teams";
 import { PoolCard } from "./PoolsEditor";
+import { usePhase } from "@/features/shared/PhaseContext";
 import { useAction, TOURNAMENT_QUERIES, VALIDATION_QUERIES } from "./useAction";
 
 // One day of a center: draw (or redraw) its pools, then adjust them.
@@ -26,6 +27,7 @@ export function DayDraw({
   teamById: Map<string, Team>;
 }) {
   const { run, busy, error } = useAction(VALIDATION_QUERIES);
+  const { readOnly } = usePhase();
   const [confirm, setConfirm] = useState<"redraw" | "cancel" | null>(null);
   const [impact, setImpact] = useState<ValidationImpact | null>(null); // validation waiting for a yes
   const [adding, setAdding] = useState(false);
@@ -110,7 +112,7 @@ export function DayDraw({
                 Tirage validé{day.drawValidatedAt ? ` le ${formatDay(day.drawValidatedAt.slice(0, 10))}` : ""}
               </Badge>
             )}
-            {drawn ? (
+            {readOnly ? null : drawn ? (
               <>
                 {/* Below three free teams there's no pool to form: the banner
                     explains what to do with them instead. */}
@@ -132,10 +134,12 @@ export function DayDraw({
                 {busy ? "Tirage..." : "Tirer les poules"}
               </Btn>
             )}
-            <Btn variant="ghost" size="sm" disabled={busy} onClick={() => setAdding(true)}>
-              Ajouter une poule
-            </Btn>
-            {drawn && (
+            {!readOnly && (
+              <Btn variant="ghost" size="sm" disabled={busy} onClick={() => setAdding(true)}>
+                Ajouter une poule
+              </Btn>
+            )}
+            {drawn && !readOnly && (
               <Btn
                 variant={validated ? "ghost" : "primary"}
                 size="sm"
@@ -197,12 +201,12 @@ export function DayDraw({
                   teams={teams}
                   otherPools={pools.filter((p) => p.id !== pool.id)}
                   teamById={teamById}
-                  editing={openPool === pool.id}
-                  onEdit={(on) => setOpenPool(on ? pool.id : null)}
+                  editing={!readOnly && openPool === pool.id}
+                  onEdit={readOnly ? undefined : (on) => setOpenPool(on ? pool.id : null)}
                 />
               ))}
             </div>
-            <SwapTeams dayId={day.id} teams={teams} />
+            {!readOnly && <SwapTeams dayId={day.id} teams={teams} />}
           </>
         ) : (
           <BrutalCard className="p-6" withCorners={false} style={{ borderStyle: "dashed", boxShadow: "none" }}>
