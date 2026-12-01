@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { Center } from "@prisma/client";
 import { db } from "../db";
-import { assertWritable } from "../services/phase";
+import { assertWritable, ceremonyRunning } from "../services/phase";
 import { FINALE_SCHEDULE } from "../services/finaleDraw";
 import { adminOnly, authenticate } from "../middleware/auth";
 import { audit, dayName } from "../services/audit";
@@ -155,6 +155,9 @@ router.delete("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   await assertWritable(db, day);
   if (day._count.pools > 0) {
     throw new ConflictError("Ce jour a déjà un tirage — supprimez d'abord ses poules");
+  }
+  if (day.center === "finale" && (await ceremonyRunning(db))) {
+    throw new ConflictError("Un tirage public est en cours : terminez-le ou annulez-le avant de retirer une journée");
   }
   await db.$transaction(async (tx) => {
     await tx.centerDay.delete({ where: { id: day.id } });

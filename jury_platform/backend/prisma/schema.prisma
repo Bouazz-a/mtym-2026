@@ -395,6 +395,28 @@ model FinalistList {
   fixedBy String // the admin's name at that moment, like AuditLog
 }
 
+// The public draw of the finale, while it runs and once done (one row, id 1):
+// the cards hide round 1's places (services/finaleCeremony.ts)
+model FinaleCeremony {
+  id        Int          @id @default(1)
+  callOrder String[] // team ids, drawn when it starts
+  startedAt DateTime     @default(now())
+  startedBy String // the admin's name at that moment, like AuditLog
+  cards     FinaleCard[]
+}
+
+model FinaleCard {
+  number        Int       @id // 1 to 36, what a team chooses
+  ceremonyId    Int       @default(1)
+  pool          Int // 1 to 12: pool A1 to A12
+  slot          Int // 1 to 3
+  problemNumber Int
+  teamId        String?   @unique // the team that opened it; null: closed
+  openedAt      DateTime?
+
+  ceremony FinaleCeremony @relation(fields: [ceremonyId], references: [id], onDelete: Cascade)
+}
+
 // ─── Journal ─────────────────────────────────────────────────────────────────
 
 // One entry per admin change. The author's name and email are copied so the

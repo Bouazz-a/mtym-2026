@@ -31,10 +31,17 @@ export async function startFinale(tx: Db, teamIds: string[], fixedBy: string): P
   await tx.finalWeights.create({ data: { ...values, problemWeights: weights?.problemWeights ?? undefined, id: 2, phase: "finale" } });
 }
 
+// The public draw of the finale is under way: some of its cards are closed
+export async function ceremonyRunning(db: Db): Promise<boolean> {
+  return (await db.finaleCard.count({ where: { teamId: null } })) > 0;
+}
+
 export async function reopenFinale(tx: Db): Promise<void> {
   if ((await tx.pool.count({ where: { centerDay: { center: "finale" } } })) > 0) {
     throw new ConflictError("Des poules de la finale existent : effacez le tirage avant de rouvrir la liste");
   }
+  if (await ceremonyRunning(tx)) throw new ConflictError("Un tirage public est en cours : annulez-le avant de rouvrir la liste");
+  await tx.finaleCeremony.deleteMany({}); // an ended one, whose pools are gone
   await tx.finalistList.deleteMany({});
   await tx.criterion.deleteMany({ where: { phase: "finale" } });
   await tx.finalWeights.deleteMany({ where: { phase: "finale" } });

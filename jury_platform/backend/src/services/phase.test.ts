@@ -5,7 +5,7 @@ import { BadRequestError, ConflictError, ForbiddenError } from "../utils/errors"
 
 // The few tables these functions touch, in memory
 type Row = Record<string, unknown>;
-function fakeDb(seed: { criteria?: Row[]; weights?: Row[]; finalePools?: number } = {}) {
+function fakeDb(seed: { criteria?: Row[]; weights?: Row[]; finalePools?: number; closedCards?: number } = {}) {
   const state = {
     criteria: [...(seed.criteria ?? [])],
     weights: [...(seed.weights ?? [])],
@@ -40,6 +40,8 @@ function fakeDb(seed: { criteria?: Row[]; weights?: Row[]; finalePools?: number 
       },
     },
     pool: { count: async () => state.finalePools },
+    finaleCard: { count: async () => seed.closedCards ?? 0 },
+    finaleCeremony: { deleteMany: async () => ({ count: 0 }) },
   };
   return { state, tx: tx as unknown as Prisma.TransactionClient };
 }
@@ -92,6 +94,13 @@ describe("reopenFinale", () => {
     const { tx } = fakeDb({ finalePools: 3 });
     await expect(reopenFinale(tx)).rejects.toThrow(ConflictError);
     await expect(reopenFinale(tx)).rejects.toThrow("Des poules de la finale existent : effacez le tirage avant de rouvrir la liste");
+  });
+
+  it("refuses while the public draw is under way", async () => {
+    const { state, tx } = fakeDb({ closedCards: 12 });
+    await startFinale(tx, ["A"], "Ines Admin").catch(() => {});
+    await expect(reopenFinale(tx)).rejects.toThrow("Un tirage public est en cours");
+    expect(state.list).not.toBeNull();
   });
 
   it("removes the list, the finale criteria and the finale weights", async () => {
