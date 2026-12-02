@@ -83,14 +83,6 @@ export function Reveal({ campus, card, team, where, next, sound, onClose }: {
           ? <button ref={buttonRef} type="button" className="ceremony-open" onClick={onClose}>{next}</button>
           : <button type="button" className="ceremony-link" onClick={() => campus.current?.skip()}>Passer l'animation</button>}
       </div>
-      {!plain && (
-        <p className="ceremony-credit">
-          Al Akhawayn, Ifrane. Peint d'après des photos modifiées
-          de <Source href="https://commons.wikimedia.org/wiki/File:Snowy_academic_area.jpg">Sami Berrakhla</Source> et <Source href="https://commons.wikimedia.org/wiki/File:Ifrane_after_snow.jpg">KatyZita</Source> (<Source href="https://creativecommons.org/licenses/by-sa/4.0/deed.fr">CC BY-SA 4.0</Source>).
-        </p>
-      )}
     </div>
   );
 }
-
-const Source = ({ href, children }: { href: string; children: string }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>;

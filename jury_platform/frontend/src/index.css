@@ -1278,25 +1278,12 @@ textarea.focus-ring:focus,
 .ceremony-verdict strong { font-weight: 900; color: var(--saffron); }
 .ceremony-where { font-size: clamp(0.95rem, 1.5vw, 1.3rem); font-weight: 600; }
 .ceremony-verdict .ceremony-open { margin-top: 0.3rem; text-shadow: none; }
-.ceremony-credit {
-  position: absolute;
-  top: 1rem;
-  right: 1rem;
-  max-width: 22rem;
-  padding: 0.35rem 0.6rem;
-  border-radius: 3px;
-  background: rgb(13 30 34 / 60%);
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-align: right;
-  text-wrap: balance;
-}
+
 @media (max-height: 480px) {
   .ceremony-verdict { min-height: 0; gap: 0.15rem; padding-bottom: 0.6rem; font-size: 1.2rem; }
   .ceremony-where { font-size: 0.85rem; }
   .ceremony-verdict .ceremony-open { min-height: 2.75rem; }
 }
-.ceremony-credit a { text-decoration: underline; text-underline-offset: 0.2em; }
 
 @media (prefers-reduced-motion: reduce) {
   .ceremony-card--turn,
