@@ -255,6 +255,16 @@ export interface AdmissibleList {
 
 // The 36 finalists: once fixed, the platform runs the finale and the
 // qualifiers are a read-only archive
+// A team's finale files, from the main site's national types
+export interface FinaleFiles {
+  id: string;
+  quadrigram: string;
+  name: string;
+  finaleReports: { id: string; problemNumber: number }[];
+  finalePresentations: { id: string; problemNumber: number }[];
+  finaleSyntheses: { id: string; problemNumber: number }[];
+}
+
 export interface FinalistList {
   teamIds: string[]; // in the order of the ranking
   fixedAt: string;

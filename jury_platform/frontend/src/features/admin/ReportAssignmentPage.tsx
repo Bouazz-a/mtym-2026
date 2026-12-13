@@ -22,6 +22,7 @@ import type { FilterColumn } from "@/lib/services/columnFilters";
 import { frNote, reportCriteria, weightedNote } from "@/lib/services/gradingService";
 import type { Account, AssignableReport, Team } from "@/types";
 import { centerLabel, formatDay } from "@/utils/labels";
+import { FinaleFiles } from "./FinaleFiles";
 import { REPORT_QUERIES, useAction } from "./useAction";
 
 // ReportAssignmentPage — "Affectation des rapports". Besides the report of
@@ -55,20 +56,9 @@ const FILTER_COLUMNS: FilterColumn<Row>[] = [
 ];
 
 export function ReportAssignmentPage() {
-  // shortcut: the finale's reports come with their import (part 2); until
-  // then the qualifier ones are archived and nothing is handed out
-  if (usePhase().phase === "finale") {
-    return (
-      <PageMotion className="space-y-10">
-        <PageHeader eyebrow="Gestion du tournoi" title="Affectation des rapports" sub="Les rapports de la finale, partie B, à corriger par chaque juré." />
-        <EmptyState
-          icon={DocumentIcon}
-          title="Pas encore de rapports pour la finale"
-          sub="Ils apparaîtront ici une fois importés du site principal, qui doit d'abord leur donner un type à part."
-        />
-      </PageMotion>
-    );
-  }
+  // At the finale: the files the national import brought. shortcut: nothing
+  // is handed out yet, that comes with the finale's grading
+  if (usePhase().phase === "finale") return <FinaleFiles />;
   return <QualifierReports />;
 }
 

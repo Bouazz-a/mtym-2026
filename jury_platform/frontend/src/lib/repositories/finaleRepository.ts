@@ -1,8 +1,13 @@
-import type { Ceremony, FinalistList, PoolDetails } from "@/types";
+import type { Ceremony, FinaleFiles, FinalistList, PoolDetails } from "@/types";
 import { apiFetch } from "@/lib/api/client";
 
 // The finale: its 36 finalists (fixing them switches the platform over to
 // the finale and locks the qualifiers) and the draw of its two rounds.
+
+// The files the national import brought, per team that filed any
+export function getFinaleFiles(): Promise<FinaleFiles[]> {
+  return apiFetch<FinaleFiles[]>("/finale/files");
+}
 
 export function getFinalists(): Promise<FinalistList | null> {
   return apiFetch<FinalistList | null>("/finale/finalists");

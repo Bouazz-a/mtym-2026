@@ -12,7 +12,8 @@ export function getPresentationUrl(presentationId: string): Promise<{ url: strin
   return apiFetch(`/presentations/${presentationId}/url`);
 }
 
-// At the finale: the defender's presentation, or the opponent's synthesis
-export function getFinaleFileUrl(kind: "finale" | "synthesis", id: string): Promise<{ url: string; expiresIn: number }> {
-  return apiFetch(`/presentations/${kind}/${id}/url`);
+// At the finale: the part B report, the defender's presentation, or the
+// opponent's synthesis
+export function getFinaleFileUrl(kind: "report" | "finale" | "synthesis", id: string): Promise<{ url: string; expiresIn: number }> {
+  return apiFetch(kind === "report" ? `/reports/finale/${id}/url` : `/presentations/${kind}/${id}/url`);
 }

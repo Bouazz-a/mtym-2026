@@ -63,6 +63,18 @@ router.delete("/finalists", asyncRoute(async (req, res) => {
   res.status(204).send();
 }));
 
+// GET /api/finale/files — the finale's files the import brought, per team
+// (only teams that filed something): ids and problems, the files themselves
+// through /reports/finale/:id/url and /presentations/{finale,synthesis}/:id/url
+router.get("/files", asyncRoute(async (_req, res) => {
+  const files = { select: { id: true, problemNumber: true }, orderBy: { problemNumber: "asc" as const } };
+  res.json(await db.team.findMany({
+    where: { OR: [{ finaleReports: { some: {} } }, { finalePresentations: { some: {} } }, { finaleSyntheses: { some: {} } }] },
+    select: { id: true, quadrigram: true, name: true, finaleReports: files, finalePresentations: files, finaleSyntheses: files },
+    orderBy: { quadrigram: "asc" },
+  }));
+}));
+
 // ─── The draw ─────────────────────────────────────────────────────────
 
 const drawSummary = (how: string) => `${how} : 12 poules au tour 1, 12 au tour 2`;

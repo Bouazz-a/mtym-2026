@@ -100,18 +100,20 @@ export function ReportModal({ report, onClose }: { report: { id: string; title: 
 
 export function ReportViewer({
   reportId,
+  finale = false,
   src,
   title,
   label = "Voir le rapport (PDF)",
 }: {
   reportId: string;
+  finale?: boolean; // a finale report (part B)
   src?: string;
   title: string;
   label?: string; // the button's text (short in tables)
 }) {
   return (
     <PdfButton
-      load={async () => src ?? (await getReportUrl(reportId)).url}
+      load={async () => src ?? (await (finale ? getFinaleFileUrl("report", reportId) : getReportUrl(reportId))).url}
       title={title}
       label={label}
       variant="forest"
@@ -120,18 +122,19 @@ export function ReportViewer({
   );
 }
 
-export function PresentationViewer({ presentationId, kind = "qualifs", src, title }: {
+export function PresentationViewer({ presentationId, kind = "qualifs", src, title, label }: {
   presentationId: string;
   kind?: "qualifs" | "finale" | "synthesis"; // a presentation of the qualifiers or of the finale, or a synthesis
   src?: string;
   title: string;
+  label?: string; // the button's text (short in tables)
 }) {
   const synthesis = kind === "synthesis";
   return (
     <PdfButton
       load={async () => src ?? (await (kind === "qualifs" ? getPresentationUrl(presentationId) : getFinaleFileUrl(kind, presentationId))).url}
       title={title}
-      label={synthesis ? "Voir la synthèse (PDF)" : "Voir la présentation (PDF)"}
+      label={label ?? (synthesis ? "Voir la synthèse (PDF)" : "Voir la présentation (PDF)")}
       variant="rose"
       notFound={synthesis ? "Synthèse introuvable." : "Présentation introuvable."}
     />
