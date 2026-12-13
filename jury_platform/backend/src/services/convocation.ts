@@ -124,21 +124,21 @@ export const reportFilename = (quadrigram: string, problemNumber: number) => `Ra
 
 // A paragraph: plain text (escaped in the HTML), or with its own HTML
 type Paragraph = string | { text: string; html: string };
+interface Section {
+  title: string;
+  paragraphs: Paragraph[];
+}
+const plain = (p: Paragraph) => (typeof p === "string" ? p : p.text);
 
-export function buildConvocation(input: ConvocationInput): Convocation {
-  const { team, teams } = input;
-  const quad = (id: string) => teams.get(id)?.quadrigram ?? "?";
-  const named = (id: string) => {
-    const t = teams.get(id);
-    return t ? `${t.quadrigram} (${t.name})` : "?";
-  };
-  const day = longDate(input.date);
-  const passages = [...input.passages].sort((a, b) => a.slot - b.slot);
-  const find = (role: Role) => passages.find((p) => roleIn(p, team.id) === role);
-  const attachments: Convocation["attachments"] = [];
+// The pieces both emails are made of (qualifiers: buildConvocation; finale:
+// buildFinaleConvocation)
 
-  // What the email says about a defending team's report, and its attachment
-  const reportNote = (defenderId: string, problem: number): string => {
+type Named = (id: string) => string;
+
+// What the email says about a defending team's report, its attachment noted
+function reportNoter(input: Pick<ConvocationInput, "teams" | "reportState">, attachments: Convocation["attachments"]) {
+  const quad = (id: string) => input.teams.get(id)?.quadrigram ?? "?";
+  return (defenderId: string, problem: number): string => {
     const state = input.reportState(defenderId, problem);
     if (state === "attached") {
       const filename = reportFilename(quad(defenderId), problem);
@@ -150,9 +150,12 @@ export function buildConvocation(input: ConvocationInput): Convocation {
     }
     return `Le rapport de ${quad(defenderId)} n'a pas encore été déposé : il n'est donc pas joint.`;
   };
+}
 
-  // ── Sections, shared by both bodies ──
-  const sections: { title: string; paragraphs: Paragraph[] }[] = [];
+// One section per role the team plays in these passages
+function roleSections(teamId: string, passages: ConvocationPassage[], named: Named, reportNote: (id: string, problem: number) => string, uploadUrl: string): Section[] {
+  const find = (role: Role) => passages.find((p) => roleIn(p, teamId) === role);
+  const sections: Section[] = [];
   const defense = find("defense");
   if (defense) {
     const [lead, tail] = ["N'oubliez pas de déposer votre présentation sur votre espace d'équipe sur ", " avant la deadline."];
@@ -161,10 +164,10 @@ export function buildConvocation(input: ConvocationInput): Convocation {
       paragraphs: [
         `Vous présenterez votre solution du problème ${defense.problemNumber} (passage ${defense.slot}).`,
         {
-          text: `${lead}${input.uploadUrl}${tail}`,
+          text: `${lead}${uploadUrl}${tail}`,
           // Bold, larger and red; the link keeps a link's color
           html: `<p style="margin:0 0 10px;font-family:${BODY};font-size:17px;line-height:1.5;font-weight:700;color:${CLAY}">${esc(lead)}`
-            + `<a href="https://${esc(input.uploadUrl)}" style="color:${LINK};text-decoration:underline">${esc(input.uploadUrl)}</a>`
+            + `<a href="https://${esc(uploadUrl)}" style="color:${LINK};text-decoration:underline">${esc(uploadUrl)}</a>`
             + `${esc(tail)}</p>`,
         },
       ],
@@ -192,42 +195,105 @@ export function buildConvocation(input: ConvocationInput): Convocation {
       ],
     });
   }
+  return sections;
+}
 
+interface TimetableRow {
+  passage: string;
+  room: string | null;
+  role: Role;
+  problem: number;
+}
+
+const timetableOf = (teamId: string, passages: ConvocationPassage[]): TimetableRow[] =>
+  [...passages].sort((a, b) => a.slot - b.slot).map((p) => ({ passage: passageName(p.slot), room: p.room, role: roleIn(p, teamId), problem: p.problemNumber }));
+
+const timetableText = (rows: TimetableRow[]) => rows.map((t) => t.role === "pause"
+  ? `- ${t.passage} · ${ROLE_LABEL.pause} : ${PAUSE_NOTE}`
+  : `- ${t.passage}${t.room ? ` · ${t.room}` : ""} · ${ROLE_LABEL[t.role]} · problème ${t.problem}`);
+
+const CELL = `padding:8px 10px;border-bottom:1px solid #e1dcc9;font-family:${BODY}`;
+const timetableHtml = (rows: TimetableRow[]) => `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;border-top:2px solid ${FOREST};margin-bottom:8px">${rows
+  .map((t) => t.role === "pause"
+    ? `<tr>
+        <td style="${CELL};font-family:${HEADING};font-weight:700;white-space:nowrap;color:${INK_SOFT}">${esc(t.passage)}</td>
+        <td style="${CELL};color:${INK_SOFT}">${ROLE_LABEL.pause}</td>
+        <td colspan="2" style="${CELL};color:${INK_SOFT};font-style:italic">${esc(PAUSE_NOTE)}</td>
+      </tr>`
+    : `<tr>
+        <td style="${CELL};font-family:${HEADING};font-weight:700;white-space:nowrap">${esc(t.passage)}</td>
+        <td style="${CELL}">${esc(ROLE_LABEL[t.role])}</td>
+        <td style="${CELL}">Problème ${t.problem}</td>
+        <td style="${CELL};color:${INK_SOFT}">${esc(t.room ?? "")}</td>
+      </tr>`)
+  .join("")}</table>`;
+
+// Under the day's details: an « IMPORTANT » label, then the text in bold,
+// the second « convocation » and « légalisée » underlined in the HTML
+const NOTICE: Paragraph = (() => {
+  const label = "⚠️ IMPORTANT";
+  const [a, b, c, d] = [
+    "Ce mail ne constitue pas une convocation. L'accès au campus et la participation au tournoi sont conditionnés par la présentation de votre ",
+    " ainsi que votre autorisation parentale ",
+    "légalisée",
+    ".",
+  ];
+  return {
+    text: `${label}\n${a}convocation${b}${c}${d}`,
+    html: `<div style="margin:0 0 18px;border-left:4px solid ${CLAY};background:#fcf0ec;padding:10px 12px">`
+      + `<div style="margin:0 0 4px;font-family:${HEADING};font-weight:900;font-size:14px;letter-spacing:1px;color:${CLAY}">${label}</div>`
+      + `<p style="margin:0;font-family:${BODY};font-size:15px;line-height:1.55;font-weight:700;color:${FOREST}">`
+      + `${esc(a)}<u>convocation</u>${esc(b)}<u>${esc(c)}</u>${esc(d)}</p></div>`,
+  };
+})();
+const SIGNOFF = ["Bonne préparation, et à très bientôt !", "L'équipe MTYM"];
+const HELP = "Une question ? Répondez simplement à cet email.";
+
+// A paragraph; a line break in the admin's text stays one
+const pHtml = (s: string) => `<p style="margin:0 0 10px;font-family:${BODY};font-size:15px;line-height:1.55;color:${FOREST}">${esc(s).replace(/\n/g, "<br>")}</p>`;
+const paraHtml = (x: Paragraph) => (typeof x === "string" ? pHtml(x) : x.html);
+const sectionsHtml = (sections: Section[]) => sections.map((s) => `
+      <div style="margin-top:20px;border-left:4px solid ${SAFFRON};padding-left:12px">
+        <div style="font-family:${HEADING};font-weight:800;font-size:16px;margin-bottom:8px">${esc(s.title)}</div>
+        ${s.paragraphs.map(paraHtml).join("")}
+      </div>`).join("");
+const sectionsText = (sections: Section[]) => sections.flatMap((s) => ["", s.title, ...s.paragraphs.map(plain)]);
+const labelCell = (s: string) => `<td style="padding:3px 16px 3px 0;font-family:${BODY};color:${INK_SOFT}">${esc(s)}</td>`;
+const valueCell = (s: string) => `<td style="padding:3px 0;font-family:${HEADING};font-weight:700">${esc(s)}</td>`;
+const footerHtml = () => `
+      <div style="margin-top:24px">
+        ${SIGNOFF.map(pHtml).join("")}
+        <p style="margin:14px 0 0;font-family:${BODY};font-size:13px;color:${INK_SOFT}">${esc(HELP)}</p>
+      </div>`;
+const titleHtml = (title: string) => `<h1 style="margin:0 0 18px;font-family:${HEADING};font-weight:900;font-size:24px;line-height:1.25;color:${FOREST}">${esc(title)}</h1>`;
+const headingHtml = (s: string) => `<div style="font-family:${HEADING};font-weight:900;font-size:14px;letter-spacing:1px;text-transform:uppercase;margin:0 0 6px">${esc(s)}</div>`;
+
+function namer(teams: Map<string, ConvocationTeam>): Named {
+  return (id) => {
+    const t = teams.get(id);
+    return t ? `${t.quadrigram} (${t.name})` : "?";
+  };
+}
+
+function admin(template: MailTemplate, values: Record<Variable, string>) {
+  return {
+    subject: fill(template.subject, values),
+    title: fill(template.title, values),
+    opening: fill(template.intro, values).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean),
+  };
+}
+
+export function buildConvocation(input: ConvocationInput): Convocation {
+  const { team, teams } = input;
+  const day = longDate(input.date);
+  const attachments: Convocation["attachments"] = [];
+  const sections = roleSections(team.id, input.passages, namer(teams), reportNoter(input, attachments), input.uploadUrl);
   const where = input.center.online ? "En ligne" : input.center.name;
-  const timetable = passages.map((p) => {
-    const role = roleIn(p, team.id);
-    return { passage: passageName(p.slot), room: p.room, role, problem: p.problemNumber };
-  });
-  const pools = [...new Set(passages.map((p) => p.poolLabel))].join(", ");
-
-  const template = input.template ?? DEFAULT_TEMPLATE;
+  const timetable = timetableOf(team.id, input.passages);
+  const pools = [...new Set([...input.passages].sort((a, b) => a.slot - b.slot).map((p) => p.poolLabel))].join(", ");
   const values = { equipe: team.name, quadrigramme: team.quadrigram, jour: day, centre: where, poule: pools };
-  const subject = fill(template.subject, values);
-  const title = fill(template.title, values);
-  const opening = fill(template.intro, values).split(/\n\s*\n/).map((x) => x.trim()).filter(Boolean);
-  // Under the day's details: an « IMPORTANT » label, then the text in bold,
-  // the second « convocation » and « légalisée » underlined in the HTML
-  const notice: Paragraph = (() => {
-    const label = "⚠️ IMPORTANT";
-    const [a, b, c, d] = [
-      "Ce mail ne constitue pas une convocation. L'accès au campus et la participation au tournoi sont conditionnés par la présentation de votre ",
-      " ainsi que votre autorisation parentale ",
-      "légalisée",
-      ".",
-    ];
-    return {
-      text: `${label}\n${a}convocation${b}${c}${d}`,
-      html: `<div style="margin:0 0 18px;border-left:4px solid ${CLAY};background:#fcf0ec;padding:10px 12px">`
-        + `<div style="margin:0 0 4px;font-family:${HEADING};font-weight:900;font-size:14px;letter-spacing:1px;color:${CLAY}">${label}</div>`
-        + `<p style="margin:0;font-family:${BODY};font-size:15px;line-height:1.55;font-weight:700;color:${FOREST}">`
-        + `${esc(a)}<u>convocation</u>${esc(b)}<u>${esc(c)}</u>${esc(d)}</p></div>`,
-    };
-  })();
-  const signoff = ["Bonne préparation, et à très bientôt !", "L'équipe MTYM"];
-  const help = "Une question ? Répondez simplement à cet email.";
-  const plain = (p: Paragraph) => (typeof p === "string" ? p : p.text);
+  const { subject, title, opening } = admin(input.template ?? DEFAULT_TEMPLATE, values);
 
-  // ── Plain text ──
   const text = [
     title.toUpperCase(),
     "",
@@ -236,60 +302,93 @@ export function buildConvocation(input: ConvocationInput): Convocation {
     `${input.center.online ? "Lieu" : "Centre"} : ${where}`,
     ...(pools ? [`Poule : ${pools}`] : []),
     "",
-    plain(notice),
+    plain(NOTICE),
     "",
     "Votre journée",
-    ...timetable.map((t) => t.role === "pause"
-      ? `- ${t.passage} · ${ROLE_LABEL.pause} : ${PAUSE_NOTE}`
-      : `- ${t.passage}${t.room ? ` · ${t.room}` : ""} · ${ROLE_LABEL[t.role]} · problème ${t.problem}`),
-    ...sections.flatMap((s) => ["", s.title, ...s.paragraphs.map(plain)]),
+    ...timetableText(timetable),
+    ...sectionsText(sections),
     "",
-    ...signoff,
-    help,
+    ...SIGNOFF,
+    HELP,
   ].join("\n");
 
-  // ── HTML ──
-  // A paragraph; a line break in the admin's text stays one
-  const p = (s: string) => `<p style="margin:0 0 10px;font-family:${BODY};font-size:15px;line-height:1.55;color:${FOREST}">${esc(s).replace(/\n/g, "<br>")}</p>`;
-  const para = (x: Paragraph) => (typeof x === "string" ? p(x) : x.html);
-  const cell = `padding:8px 10px;border-bottom:1px solid #e1dcc9;font-family:${BODY}`;
-  const rows = timetable
-    .map((t) => t.role === "pause"
-      ? `<tr>
-        <td style="${cell};font-family:${HEADING};font-weight:700;white-space:nowrap;color:${INK_SOFT}">${esc(t.passage)}</td>
-        <td style="${cell};color:${INK_SOFT}">${ROLE_LABEL.pause}</td>
-        <td colspan="2" style="${cell};color:${INK_SOFT};font-style:italic">${esc(PAUSE_NOTE)}</td>
-      </tr>`
-      : `<tr>
-        <td style="${cell};font-family:${HEADING};font-weight:700;white-space:nowrap">${esc(t.passage)}</td>
-        <td style="${cell}">${esc(ROLE_LABEL[t.role])}</td>
-        <td style="${cell}">Problème ${t.problem}</td>
-        <td style="${cell};color:${INK_SOFT}">${esc(t.room ?? "")}</td>
-      </tr>`)
-    .join("");
-  const label = (s: string) => `<td style="padding:3px 16px 3px 0;font-family:${BODY};color:${INK_SOFT}">${esc(s)}</td>`;
-  const value = (s: string) => `<td style="padding:3px 0;font-family:${HEADING};font-weight:700">${esc(s)}</td>`;
   const html = emailPage({
     tagline: "Qualifications",
-    inner: `<h1 style="margin:0 0 18px;font-family:${HEADING};font-weight:900;font-size:24px;line-height:1.25;color:${FOREST}">${esc(title)}</h1>
-      ${opening.map(p).join("\n      ")}
+    inner: `${titleHtml(title)}
+      ${opening.map(pHtml).join("\n      ")}
       <table role="presentation" cellspacing="0" cellpadding="0" style="margin:6px 0 18px;font-size:15px">
-        <tr>${label("Date")}${value(day)}</tr>
-        <tr>${label(input.center.online ? "Lieu" : "Centre")}${value(where)}</tr>
-        ${pools ? `<tr>${label("Poule")}${value(pools)}</tr>` : ""}
+        <tr>${labelCell("Date")}${valueCell(day)}</tr>
+        <tr>${labelCell(input.center.online ? "Lieu" : "Centre")}${valueCell(where)}</tr>
+        ${pools ? `<tr>${labelCell("Poule")}${valueCell(pools)}</tr>` : ""}
       </table>
-      ${para(notice)}
-      <div style="font-family:${HEADING};font-weight:900;font-size:14px;letter-spacing:1px;text-transform:uppercase;margin:0 0 6px">Votre journée</div>
-      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="font-size:14px;border-top:2px solid ${FOREST};margin-bottom:8px">${rows}</table>
-      ${sections.map((s) => `
-      <div style="margin-top:20px;border-left:4px solid ${SAFFRON};padding-left:12px">
-        <div style="font-family:${HEADING};font-weight:800;font-size:16px;margin-bottom:8px">${esc(s.title)}</div>
-        ${s.paragraphs.map(para).join("")}
-      </div>`).join("")}
-      <div style="margin-top:24px">
-        ${signoff.map(p).join("")}
-        <p style="margin:14px 0 0;font-family:${BODY};font-size:13px;color:${INK_SOFT}">${esc(help)}</p>
-      </div>`,
+      ${paraHtml(NOTICE)}
+      ${headingHtml("Votre journée")}
+      ${timetableHtml(timetable)}${sectionsHtml(sections)}${footerHtml()}`,
+  });
+
+  return { subject, html, text, attachments };
+}
+
+// ─── The finale: both rounds in one email ─────────────────────────────
+
+export const DEFAULT_FINALE_TEMPLATE: MailTemplate = {
+  subject: "[MTYM 2026] Finale : vos passages des deux tours",
+  title: "Votre finale, {jour}",
+  intro: "Bonjour à toute l'équipe {equipe} ({quadrigramme}),\n\nVoici votre programme pour la finale du MTYM 2026 : vos passages des deux tours, les problèmes que vous défendez, opposez et rapportez, et les rapports à lire avant chaque passage.",
+};
+
+export interface FinaleConvocationInput extends Omit<ConvocationInput, "center" | "date" | "passages"> {
+  rounds: { round: number; date: string; passages: ConvocationPassage[] }[]; // the team's passages of each round
+}
+
+export function buildFinaleConvocation(input: FinaleConvocationInput): Convocation {
+  const { team, teams } = input;
+  const named = namer(teams);
+  const attachments: Convocation["attachments"] = [];
+  const noteReport = reportNoter(input, attachments);
+  const rounds = [...input.rounds].sort((a, b) => a.round - b.round).map((r) => {
+    const pool = [...new Set(r.passages.map((p) => p.poolLabel))].join(", ");
+    return {
+      ...r,
+      day: longDate(r.date),
+      pool,
+      heading: `Tour ${r.round}, ${longDate(r.date)}${pool ? ` (poule ${pool})` : ""}`,
+      timetable: timetableOf(team.id, r.passages),
+      sections: roleSections(team.id, r.passages, named, noteReport, input.uploadUrl),
+    };
+  });
+  const values = {
+    equipe: team.name,
+    quadrigramme: team.quadrigram,
+    jour: rounds.map((r) => r.day).join(" et "),
+    centre: "Finale",
+    poule: rounds.map((r) => r.pool).filter(Boolean).join(", "),
+  };
+  const { subject, title, opening } = admin(input.template ?? DEFAULT_FINALE_TEMPLATE, values);
+
+  const text = [
+    title.toUpperCase(),
+    "",
+    ...opening.flatMap((x) => [x, ""]),
+    ...rounds.map((r) => `Tour ${r.round} : ${r.day}${r.pool ? `, poule ${r.pool}` : ""}`),
+    "",
+    plain(NOTICE),
+    ...rounds.flatMap((r) => ["", r.heading.toUpperCase(), ...timetableText(r.timetable), ...sectionsText(r.sections)]),
+    "",
+    ...SIGNOFF,
+    HELP,
+  ].join("\n");
+
+  const html = emailPage({
+    tagline: "Finale",
+    inner: `${titleHtml(title)}
+      ${opening.map(pHtml).join("\n      ")}
+      <table role="presentation" cellspacing="0" cellpadding="0" style="margin:6px 0 18px;font-size:15px">
+        ${rounds.map((r) => `<tr>${labelCell(`Tour ${r.round}`)}${valueCell(`${r.day}${r.pool ? `, poule ${r.pool}` : ""}`)}</tr>`).join("")}
+      </table>
+      ${paraHtml(NOTICE)}
+      ${rounds.map((r) => `<div style="margin-top:26px">${headingHtml(r.heading)}${timetableHtml(r.timetable)}${sectionsHtml(r.sections)}</div>`).join("")}
+      ${footerHtml()}`,
   });
 
   return { subject, html, text, attachments };

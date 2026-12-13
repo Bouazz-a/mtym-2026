@@ -93,8 +93,7 @@ const JURY_MENU: NavMenu = {
 };
 
 // The admins' menus once the finale has started: the finale's pages, and the
-// qualifiers under « Archives », read only (Notes and Résultats of the finale
-// come with its reports)
+// qualifiers under « Archives », read only
 export const FINALE_ADMIN: NavEntry[] = [
   { to: "/", label: "Tableau de bord" },
   {
@@ -105,13 +104,17 @@ export const FINALE_ADMIN: NavEntry[] = [
         items: [
           { to: "/tournoi", label: "Tirage des deux tours", description: "Journées de la finale et tirage des deux tours" },
           { to: "/jury", label: "Affectation du jury", description: "Duos du jour et passages à juger" },
-          { to: "/rapports", label: "Affectation des rapports", description: "Rapports à corriger par chaque juré" },
-          { to: "/convocations", label: "Convocations", description: "Emails aux équipes : jour, problèmes, rapports" },
+          { to: "/rapports", label: "Rapports de la finale", description: "Rapports, présentations et synthèses importés" },
+          { to: "/convocations", label: "Convocations", description: "Emails aux finalistes : leurs passages des deux tours" },
         ],
       },
       {
         title: "Scientifique",
-        items: [{ to: "/criteres", label: "Critères de notation", description: "Grilles de la finale, partie B des rapports" }],
+        items: [
+          { to: "/criteres", label: "Critères de notation", description: "Grilles de la finale, partie B des rapports" },
+          { to: "/notes", label: "Notes", description: "Notes du jury à la finale, passage par passage" },
+          { to: "/resultats", label: "Résultats", description: "Classement de la finale, les deux tours en moyenne" },
+        ],
       },
     ],
   },

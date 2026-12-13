@@ -39,7 +39,7 @@ router.post("/", ...jurorOnly, asyncRoute(async (req, res) => {
   const user = req.user!;
   const { grades = [], ...evalData } = EvalSchema.parse(req.body);
 
-  await assertOralOpen(db, evalData.passageId);
+  const phase = await assertOralOpen(db, evalData.passageId);
   const passage = await db.passage.findUnique({ where: { id: evalData.passageId } });
   if (!passage) throw new NotFoundError("Passage not found");
   if (!(await isPassageJuror(user.id, passage.id))) {
@@ -51,7 +51,7 @@ router.post("/", ...jurorOnly, asyncRoute(async (req, res) => {
   if (role === "extra") throw new BadRequestError("L'observateur n'est pas noté");
 
   const evaluation = await db.$transaction(async (tx) => {
-    await assertCriteriaApply(tx, grades.map((g) => g.criterionId), { type: "oral", role });
+    await assertCriteriaApply(tx, grades.map((g) => g.criterionId), { type: "oral", role, phase });
 
     const saved = await tx.oralEvaluation.upsert({
       where: {
@@ -78,16 +78,23 @@ router.post("/", ...jurorOnly, asyncRoute(async (req, res) => {
 
 const ROLE_NAMES: Record<string, string> = { defender: "défenseur", opponent: "opposant", reporter: "rapporteur" };
 
+// The oral grids of a passage's event
+const phaseOf = (passage: { pool: { centerDay: { center: string } | null } }) => (passage.pool.centerDay?.center === "finale" ? "finale" : "qualifs");
+
 // The note with what the journal says about it: its juror, team, passage and grid
 async function findNoteOrThrow(id: string) {
   const evaluation = await db.oralEvaluation.findUnique({
     where: { id: z.string().uuid().parse(id) },
-    include: { grades: true, jury: { select: { firstName: true, lastName: true } }, passage: { select: { label: true } } },
+    include: {
+      grades: true,
+      jury: { select: { firstName: true, lastName: true } },
+      passage: { select: { label: true, pool: { select: { centerDay: { select: { center: true } } } } } },
+    },
   });
   if (!evaluation) throw new NotFoundError("Note introuvable");
   const [team, criteria] = await Promise.all([
     db.team.findUnique({ where: { id: evaluation.teamId }, select: { quadrigram: true } }),
-    db.criterion.findMany({ where: { type: "oral", role: evaluation.role }, orderBy: { order: "asc" } }),
+    db.criterion.findMany({ where: { type: "oral", role: evaluation.role, phase: phaseOf(evaluation.passage) }, orderBy: { order: "asc" } }),
   ]);
   const juror = `${evaluation.jury.firstName} ${evaluation.jury.lastName}`;
   const subject = `${team?.quadrigram ?? "?"} ${ROLE_NAMES[evaluation.role] ?? evaluation.role} dans ${evaluation.passage.label}`;
@@ -102,7 +109,7 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   await assertPassageWritable(db, evaluation.passageId);
 
   const updated = await db.$transaction(async (tx) => {
-    await assertCriteriaApply(tx, grades.map((g) => g.criterionId), { type: "oral", role: evaluation.role });
+    await assertCriteriaApply(tx, grades.map((g) => g.criterionId), { type: "oral", role: evaluation.role, phase: phaseOf(evaluation.passage) });
     await tx.oralEvaluation.update({ where: { id: evaluation.id }, data: { globalRemark: globalRemark?.trim() || null } });
     for (const g of grades) {
       await tx.oralGrade.upsert({

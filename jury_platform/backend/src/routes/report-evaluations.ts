@@ -47,6 +47,7 @@ router.post("/", ...jurorOnly, asyncRoute(async (req, res) => {
     await assertCriteriaApply(tx, grades.map((g) => g.criterionId), {
       type: "report",
       problemNumber: evalData.problemNumber,
+      phase: "qualifs",
     });
 
     const saved = await tx.reportEvaluation.upsert({
@@ -85,7 +86,7 @@ async function findNoteOrThrow(id: string) {
   });
   if (!evaluation) throw new NotFoundError("Note introuvable");
   const criteria = await db.criterion.findMany({
-    where: { type: "report", problemNumber: evaluation.problemNumber },
+    where: { type: "report", problemNumber: evaluation.problemNumber, phase: "qualifs" },
     orderBy: { order: "asc" },
   });
   const juror = `${evaluation.jury.firstName} ${evaluation.jury.lastName}`;
@@ -101,7 +102,7 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const { evaluation, criteria, juror, subject } = await findNoteOrThrow(req.params.id);
 
   const updated = await db.$transaction(async (tx) => {
-    await assertCriteriaApply(tx, grades.map((g) => g.criterionId), { type: "report", problemNumber: evaluation.problemNumber });
+    await assertCriteriaApply(tx, grades.map((g) => g.criterionId), { type: "report", problemNumber: evaluation.problemNumber, phase: "qualifs" });
     await tx.reportEvaluation.update({ where: { id: evaluation.id }, data: { globalRemark: globalRemark?.trim() || null } });
     for (const g of grades) {
       await tx.reportGrade.upsert({

@@ -10,6 +10,7 @@ import { useColumnFilters } from "@/features/shared/useColumnFilters";
 import { GridIcon } from "@/features/shared/icons";
 import { EmptyState, LoadError, Picker, ROLE_PALETTE } from "@/features/shared/widgets";
 import { queryState } from "@/features/shared/queryState";
+import { usePhase } from "@/features/shared/PhaseContext";
 import { getAccounts } from "@/lib/repositories/accountRepository";
 import { getReportAssignments } from "@/lib/repositories/reportAssignmentRepository";
 import type { FilterColumn } from "@/lib/services/columnFilters";
@@ -45,9 +46,11 @@ const VIEWS = [{ value: "passages", label: "Par passage" }, { value: "jures", la
 type View = (typeof VIEWS)[number]["value"];
 
 export function EvaluationsPage() {
-  const { queries, pools, teams, results, criteria, oral, report } = useGradedPassages();
+  const { phase } = usePhase();
+  const finale = phase === "finale"; // its passages, grids and report grades; no report handed out there
+  const { queries, pools, teams, results, criteria, oral, report } = useGradedPassages(phase);
   const accountsQ = useQuery({ queryKey: ["accounts"], queryFn: () => getAccounts() });
-  const boardQ = useQuery({ queryKey: ["report-assignments"], queryFn: getReportAssignments });
+  const boardQ = useQuery({ queryKey: ["report-assignments"], queryFn: getReportAssignments, enabled: !finale });
   const [params, setParams] = useSearchParams();
   const view: View = params.get("vue") === "jures" ? "jures" : "passages";
   // The view and the juror unrolled last live in the address, without piling up history
@@ -55,7 +58,7 @@ export function EvaluationsPage() {
     setParams(next === "jures" ? { vue: "jures", ...(juror ? { jure: juror } : {}) } : {}, { replace: true });
   const [center, setCenter] = useState<Center | null>(null);
   const accounts = accountsQ.data;
-  const assigned = boardQ.data?.reports;
+  const assigned = finale ? undefined : boardQ.data?.reports;
   // Every juror's notes, gathered once per change of the data rather than at each render
   const sheets = useMemo(
     () => jurorSheets(accounts ?? [], pools, criteria, oral, report, assigned ?? []),
@@ -65,7 +68,7 @@ export function EvaluationsPage() {
   // Loaded on demand: the xlsx writer is heavy and only needed here.
   const exporter = useExport(async () => (await import("@/lib/services/exportService")).exportGradesXlsx());
 
-  const load = queryState(...queries, accountsQ, boardQ);
+  const load = queryState(...queries, accountsQ, ...(finale ? [] : [boardQ]));
   if (load.loading) return <PageLoading />;
   if (load.failed) return <LoadError onRetry={load.retry} />;
 
@@ -80,10 +83,10 @@ export function EvaluationsPage() {
   return (
     <PageMotion className="space-y-10">
       <PageHeader
-        eyebrow="Administration"
+        eyebrow={finale ? "Finale" : "Administration"}
         title="Notes du jury"
         sub={`Moyenne du duo pour chaque rôle et pour le rapport du défenseur. ${done}/${expected} évaluations saisies.`}
-        right={<ExportButton {...exporter} />}
+        right={finale ? undefined : <ExportButton {...exporter} />}
       />
       {exporter.error && <Alert>{exporter.error}</Alert>}
 

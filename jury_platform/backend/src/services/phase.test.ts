@@ -168,8 +168,8 @@ describe("assertOralOpen", () => {
   const passageOf = (center: string) =>
     ({ passage: { findUnique: async () => ({ pool: { centerDay: { center } } }) }, finalistList: { count: async () => 1 } }) as unknown as Prisma.TransactionClient;
 
-  it("refuses a finale passage: its grading isn't open, and a note would freeze the draw", async () => {
-    await expect(assertOralOpen(passageOf("finale"), "p")).rejects.toThrow("La notation de la finale n'est pas encore ouverte.");
+  it("opens a finale passage, on the finale's grids", async () => {
+    await expect(assertOralOpen(passageOf("finale"), "p")).resolves.toBe("finale");
   });
 
   it("refuses a qualifier passage once the finale has started", async () => {

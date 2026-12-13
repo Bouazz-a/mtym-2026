@@ -25,12 +25,12 @@ describe("navFor", () => {
     ]);
   });
 
-  it("offers no qualifier Notes or Résultats outside the archive", () => {
+  it("offers the finale's Notes and Résultats outside the archive", () => {
     const outside = navFor(user("admin"), true).filter((e) => !(isNavMenu(e) && e.label === "Archives"));
-    const addresses = navPages(outside).map((p) => p.to);
-    expect(addresses).not.toContain("/notes");
-    expect(addresses).not.toContain("/resultats");
-    expect(addresses).toContain("/tournoi");
+    const pages = navPages(outside);
+    expect(pages.find((p) => p.to === "/notes")?.description).toMatch(/finale/);
+    expect(pages.find((p) => p.to === "/resultats")?.description).toMatch(/finale/);
+    expect(pages.map((p) => p.to)).toContain("/tournoi");
     expect(navPages(outside).find((p) => p.to === "/tournoi")?.label).toBe("Tirage des deux tours");
   });
 

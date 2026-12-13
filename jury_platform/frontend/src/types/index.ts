@@ -342,6 +342,8 @@ export interface TeamMailingRow {
   status: MailingStatus;
   sentAt: string | null;
   sentBy: string | null;
+  // At the finale: both rounds (the fields above give round 1)
+  rounds?: { round: number; pool: string | null; defense: { problem: number } | null; opposition: MailingRole | null; report: MailingRole | null }[];
 }
 
 export interface MailingBoard {

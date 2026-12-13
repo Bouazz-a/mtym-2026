@@ -62,12 +62,16 @@ export async function assertPassageWritable(db: Db, passageId: string): Promise<
   if (center) await assertWritable(db, { center });
 }
 
-// A juror's oral note. shortcut: finale passages are closed to grading until
-// jurors get the finale's grids (part 2): a note would freeze the draw
-export async function assertOralOpen(db: Db, passageId: string): Promise<void> {
+// A juror's oral note: refused on a qualifier passage once the finale has
+// started. Returns the passage's phase, whose oral grids apply.
+export async function assertOralOpen(db: Db, passageId: string): Promise<Phase> {
   await assertPassageWritable(db, passageId);
+  return passagePhase(db, passageId);
+}
+
+export async function passagePhase(db: Db, passageId: string): Promise<Phase> {
   const passage = await db.passage.findUnique({ where: { id: passageId }, select: { pool: { select: { centerDay: { select: { center: true } } } } } });
-  if (passage?.pool.centerDay?.center === "finale") throw new ForbiddenError("La notation de la finale n'est pas encore ouverte.");
+  return passage?.pool.centerDay?.center === "finale" ? "finale" : "qualifs";
 }
 
 // Problem `to`'s report grid becomes a copy of problem `from`'s, within one

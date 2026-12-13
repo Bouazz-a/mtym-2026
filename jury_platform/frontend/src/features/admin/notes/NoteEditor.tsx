@@ -4,7 +4,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Alert, Btn, Modal } from "@/features/shared/primitives";
 import { GradingCard } from "@/features/jury/GradingCard";
 import {
-  deleteOralEvaluation, deleteReportEvaluation, updateOralEvaluation, updateReportEvaluation,
+  deleteFinaleReportEvaluation, deleteOralEvaluation, deleteReportEvaluation,
+  updateFinaleReportEvaluation, updateOralEvaluation, updateReportEvaluation,
 } from "@/lib/repositories/evaluationRepository";
 import { errorMessage } from "@/lib/services/errors";
 import { frNote } from "@/lib/services/gradingService";
@@ -25,7 +26,7 @@ export interface EditableNote {
 }
 
 // What a changed note moves: the notes, the results, the reports board and the journal
-const TOUCHED = [["oral-evaluations"], ["report-evaluations"], ["report-assignments"], ["audit-log"]];
+const TOUCHED = [["oral-evaluations"], ["report-evaluations"], ["finale-report-evaluations"], ["report-assignments"], ["audit-log"]];
 
 export function NoteActions({ note }: { note: EditableNote }) {
   const [open, setOpen] = useState<"edit" | "delete" | null>(null);
@@ -56,6 +57,7 @@ function useRefresh() {
 // ─── The juror's grid, as they filled it ─────────────────────────────
 
 function EditModal({ note, onClose }: { note: EditableNote; onClose: () => void }) {
+  const finale = usePhase().phase === "finale"; // a report note goes to the finale's grades
   const refresh = useRefresh();
   // Read when the dialog is asked to close, whichever render the request
   // comes from (Escape is wired when the dialog renders)
@@ -95,7 +97,7 @@ function EditModal({ note, onClose }: { note: EditableNote; onClose: () => void 
           outOf={note.kind === "report" ? 20 : undefined}
           onDirtyChange={setDirty}
           onSave={async (input) => {
-            await (note.kind === "oral" ? updateOralEvaluation : updateReportEvaluation)(note.evaluation.id, input);
+            await (note.kind === "oral" ? updateOralEvaluation : finale ? updateFinaleReportEvaluation : updateReportEvaluation)(note.evaluation.id, input);
             await refresh();
             onClose();
           }}
@@ -108,6 +110,7 @@ function EditModal({ note, onClose }: { note: EditableNote; onClose: () => void 
 // ─── Remove the note ─────────────────────────────────────────────────
 
 function DeleteModal({ note, onClose }: { note: EditableNote; onClose: () => void }) {
+  const finale = usePhase().phase === "finale"; // a report note goes to the finale's grades
   const refresh = useRefresh();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -116,7 +119,7 @@ function DeleteModal({ note, onClose }: { note: EditableNote; onClose: () => voi
     setBusy(true);
     setError(null);
     try {
-      await (note.kind === "oral" ? deleteOralEvaluation : deleteReportEvaluation)(note.evaluation.id);
+      await (note.kind === "oral" ? deleteOralEvaluation : finale ? deleteFinaleReportEvaluation : deleteReportEvaluation)(note.evaluation.id);
       await refresh();
       onClose();
     } catch (err) {

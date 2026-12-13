@@ -1,5 +1,5 @@
 import type { Center, Criterion, FinalWeights, OralEvaluation, PassageDetails, PoolDetails, ReportEvaluation, Team } from "@/types";
-import { CENTERS, QUALIFS_PROBLEMS } from "@/utils/labels";
+import { CENTERS, FINALE_CENTER, QUALIFS_PROBLEMS } from "@/utils/labels";
 import { oralCriteria, reportCriteria, weightedNote } from "./gradingService";
 
 // Per-passage results: each graded team's note from every juror of the
@@ -239,11 +239,40 @@ export function teamResults(
   return [...byTeam.values()];
 }
 
+// At the finale each team plays each role in both rounds, and defends two
+// reports: each part is the mean of its passages graded so far, then the
+// same formula as the qualifiers (with the finale's coefficients). Its
+// reports are the two it defends, graded by its passages' duos.
+export function finaleTeamResults(results: PassageResult[], weights: Record<FinalPart, number>): TeamResult[] {
+  const sets = new Map<string, { pool: PoolDetails; parts: Record<FinalPart, NoteSet[]> }>();
+  const add = (set: NoteSet, part: FinalPart, pool: PoolDetails) => {
+    if (!sets.has(set.teamId)) sets.set(set.teamId, { pool, parts: { defender: [], opponent: [], reporter: [], report: [] } });
+    sets.get(set.teamId)!.parts[part].push(set);
+  };
+  for (const r of results) {
+    for (const role of GRADED_ROLES) add(r.oral[role], role, r.pool);
+    add(r.report, "report", r.pool);
+  }
+  return [...sets].map(([teamId, { pool, parts }]) => {
+    const notes = Object.fromEntries(FINAL_PARTS.map((part) => [part, meanOf(teamId, parts[part])])) as Record<FinalPart, NoteSet | null>;
+    return { teamId, pool, notes, final: finalGrade(notes, weights) };
+  });
+}
+
+// Several passages' notes in one role as one: every juror's note, and the
+// mean of the passages graded so far (null while none is)
+function meanOf(teamId: string, sets: NoteSet[]): NoteSet | null {
+  if (!sets.length) return null;
+  const graded = sets.filter((s) => s.average !== null);
+  const average = graded.length ? graded.reduce((s, x) => s + x.average!, 0) / graded.length : null;
+  return { teamId, max: sets[0].max, notes: sets.flatMap((s) => s.notes), average };
+}
+
 // ─── Notes and Résultats pages: one center, then one table per day ────
 
 // The centers that have pools, in the usual order
 export function centersWithPools(pools: PoolDetails[]) {
-  return CENTERS.filter((c) => pools.some((p) => p.centerDay?.center === c.value));
+  return [...CENTERS, FINALE_CENTER].filter((c) => pools.some((p) => p.centerDay?.center === c.value));
 }
 
 // A center's rows grouped by day, in date order

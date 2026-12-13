@@ -72,3 +72,11 @@ export function updateReportEvaluation(id: string, input: NoteEdit): Promise<Rep
 export function deleteReportEvaluation(id: string): Promise<void> {
   return apiFetch<void>(`/report-evaluations/${id}`, { method: "DELETE" });
 }
+
+export function updateFinaleReportEvaluation(id: string, input: NoteEdit): Promise<ReportEvaluation> {
+  return apiFetch<ReportEvaluation>(`/finale-report-evaluations/${id}`, { method: "PUT", body: input });
+}
+
+export function deleteFinaleReportEvaluation(id: string): Promise<void> {
+  return apiFetch<void>(`/finale-report-evaluations/${id}`, { method: "DELETE" });
+}

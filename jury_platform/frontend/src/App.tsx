@@ -14,6 +14,7 @@ const pages = {
   JuryPage: () => import("@/features/admin/JuryPage"),
   AccountsPage: () => import("@/features/admin/AccountsPage"),
   ResultsPage: () => import("@/features/admin/ResultsPage"),
+  FinaleResults: () => import("@/features/admin/results/FinaleResults"),
   JournalPage: () => import("@/features/admin/JournalPage"),
   CriteriaPage: () => import("@/features/admin/CriteriaPage"),
   EvaluationsPage: () => import("@/features/admin/EvaluationsPage"),
@@ -35,6 +36,7 @@ const TournamentPage = lazy(() => pages.TournamentPage().then((m) => ({ default:
 const JuryPage = lazy(() => pages.JuryPage().then((m) => ({ default: m.JuryPage })));
 const AccountsPage = lazy(() => pages.AccountsPage().then((m) => ({ default: m.AccountsPage })));
 const ResultsPage = lazy(() => pages.ResultsPage().then((m) => ({ default: m.ResultsPage })));
+const FinaleResults = lazy(() => pages.FinaleResults().then((m) => ({ default: m.FinaleResults })));
 const JournalPage = lazy(() => pages.JournalPage().then((m) => ({ default: m.JournalPage })));
 const CriteriaPage = lazy(() => pages.CriteriaPage().then((m) => ({ default: m.CriteriaPage })));
 const EvaluationsPage = lazy(() => pages.EvaluationsPage().then((m) => ({ default: m.EvaluationsPage })));
@@ -54,7 +56,7 @@ const ResetPasswordPage = lazy(() => pages.ResetPasswordPage().then((m) => ({ de
 // Once signed in, the other pages' code is fetched in the background (when
 // the browser is idle): moving to a page then never waits for a download.
 // A juror only ever gets the juror pages.
-const ADMIN_PAGES = [pages.FinaleDashboard, pages.FinaleDrawPage, pages.CeremonyPage, pages.AdminDashboard, pages.TournamentPage, pages.JuryPage, pages.AccountsPage, pages.ResultsPage, pages.JournalPage, pages.CriteriaPage, pages.EvaluationsPage, pages.ConvocationsPage, pages.ReportAssignmentPage];
+const ADMIN_PAGES = [pages.FinaleDashboard, pages.FinaleDrawPage, pages.CeremonyPage, pages.AdminDashboard, pages.TournamentPage, pages.JuryPage, pages.AccountsPage, pages.ResultsPage, pages.FinaleResults, pages.JournalPage, pages.CriteriaPage, pages.EvaluationsPage, pages.ConvocationsPage, pages.ReportAssignmentPage];
 const JUROR_PAGES = [pages.NotFoundPage, pages.JuryDashboard, pages.PracticePage, pages.PassagePage, pages.MyReportsPage, pages.AssignedReportPage];
 
 function usePreloadPages(role: "admin" | "jury" | undefined) {
@@ -95,8 +97,8 @@ export default function App() {
                     <Route path="rapports" element={<ReportAssignmentPage />} />
                     <Route path="convocations" element={<ConvocationsPage />} />
                     <Route path="criteres" element={<CriteriaPage />} />
-                    <Route path="notes" element={<QualifsOnly archive="/archives/notes"><EvaluationsPage /></QualifsOnly>} />
-                    <Route path="resultats" element={<QualifsOnly archive="/archives/resultats"><ResultsPage /></QualifsOnly>} />
+                    <Route path="notes" element={<EvaluationsPage />} />
+                    <Route path="resultats" element={<ByPhase qualifs={<ResultsPage />} finale={<FinaleResults />} />} />
                   </Route>
                   {/* The qualifiers, read only, once the finale has started */}
                   <Route path="archives" element={<Archive />}>
@@ -150,13 +152,6 @@ function CurrentPhase() {
 // A page that differs between the two events
 function ByPhase({ qualifs, finale }: { qualifs: React.ReactNode; finale: React.ReactNode }) {
   return useFinalists().started ? finale : qualifs;
-}
-
-// Notes and Résultats of the finale come with its reports: until then, once
-// the finale has started, these addresses lead to the archive
-function QualifsOnly({ archive, children }: { archive: string; children: React.ReactNode }) {
-  const { started } = useFinalists();
-  return started ? <Navigate to={archive} replace /> : children;
 }
 
 // The qualifiers' pages, read only. Before the finale there is no archive:

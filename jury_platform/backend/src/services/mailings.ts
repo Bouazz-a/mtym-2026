@@ -3,8 +3,10 @@ import path from "node:path";
 import { db } from "../db";
 import { AppError, BadRequestError, NotFoundError } from "../utils/errors";
 import { centerName } from "./centers";
+import type { Phase } from "@prisma/client";
 import {
-  buildConvocation, DEFAULT_TEMPLATE, recipientsOf, reportFilename, type Convocation, type MailTemplate, type ReportState,
+  buildConvocation, buildFinaleConvocation, DEFAULT_FINALE_TEMPLATE, DEFAULT_TEMPLATE, recipientsOf, reportFilename,
+  type Convocation, type ConvocationTeam, type MailTemplate, type ReportState,
 } from "./convocation";
 import { LOGO_CID } from "./emailLayout";
 import { reportFile, reportFileSize } from "./reportFiles";
@@ -41,10 +43,14 @@ export interface AttachmentInfo {
   error?: string;
 }
 
+// Where each phase's words are kept, and what they are until saved
+export const TEMPLATE_ID: Record<Phase, number> = { qualifs: 1, finale: 2 };
+export const DEFAULT_TEMPLATES: Record<Phase, MailTemplate> = { qualifs: DEFAULT_TEMPLATE, finale: DEFAULT_FINALE_TEMPLATE };
+
 // The admin's subject, title and opening, or the defaults while none is saved
-export async function mailTemplate(): Promise<MailTemplate> {
-  const saved = await db.mailTemplate.findUnique({ where: { id: 1 } });
-  return saved ? { subject: saved.subject, title: saved.title, intro: saved.intro } : DEFAULT_TEMPLATE;
+export async function mailTemplate(phase: Phase = "qualifs"): Promise<MailTemplate> {
+  const saved = await db.mailTemplate.findUnique({ where: { id: TEMPLATE_ID[phase] } });
+  return saved ? { subject: saved.subject, title: saved.title, intro: saved.intro } : DEFAULT_TEMPLATES[phase];
 }
 
 // How the defending teams' reports are handled:
@@ -85,11 +91,43 @@ export async function composeConvocation(
   const reports = await db.teamReport.findMany({
     where: { OR: wanted.map((p) => ({ teamId: p.defenderTeamId, problemNumber: p.problemNumber })) },
   });
-  const key = (teamId: string, problem: number) => `${teamId}:${problem}`;
+  const { states, attachmentInfo, buffers } = await reportFilesFor(wanted, teams, reports, reportFiles);
+
+  const convocation = buildConvocation({
+    team,
+    center: { name: centerName(day.center), online: day.center === "online" },
+    date: day.date,
+    passages: passages.map((p) => ({ ...p, poolLabel: p.pool.label })),
+    teams,
+    reportState: (teamId, problem) => states.get(key(teamId, problem)) ?? "missing",
+    uploadUrl: UPLOAD_URL,
+    template: template ?? (await mailTemplate()),
+  });
+
+  return withFiles(convocation, team.contacts, attachmentInfo, buffers);
+}
+
+const key = (teamId: string, problem: number) => `${teamId}:${problem}`;
+
+function withFiles(convocation: Convocation, contacts: { email: string }[], attachmentInfo: AttachmentInfo[], buffers: Map<string, Buffer>): ComposedConvocation {
+  const files = convocation.attachments.flatMap((a) => {
+    const content = buffers.get(key(a.teamId, a.problemNumber));
+    return content ? [{ filename: a.filename, content }] : [];
+  });
+  return { ...convocation, to: recipientsOf(contacts), attachmentInfo, files };
+}
+
+// The defending teams' reports a team's email is about: whether each can go
+// with it, and their content when sending
+async function reportFilesFor(
+  wanted: { defenderTeamId: string; problemNumber: number }[],
+  teams: Map<string, ConvocationTeam>,
+  reports: { teamId: string; problemNumber: number; fileUrl: string }[],
+  reportFiles: ReportFiles,
+) {
   const states = new Map<string, ReportState>();
   const attachmentInfo: AttachmentInfo[] = [];
   const buffers = new Map<string, Buffer>();
-
   for (const p of wanted) {
     const quad = teams.get(p.defenderTeamId)?.quadrigram ?? "?";
     const name = reportFilename(quad, p.problemNumber);
@@ -121,27 +159,45 @@ export async function composeConvocation(
     states.set(key(p.defenderTeamId, p.problemNumber), state);
     attachmentInfo.push({ name, size, state, ...(error ? { error } : {}) });
   }
+  return { states, attachmentInfo, buffers };
+}
 
-  const convocation = buildConvocation({
+// The finale's email of a finalist: its passages of both rounds, and the
+// part B reports of the teams it opposes and reports on
+export async function composeFinaleConvocation(
+  teamId: string,
+  reportFiles: ReportFiles,
+  template?: MailTemplate,
+): Promise<ComposedConvocation> {
+  const team = await db.team.findUnique({ where: { id: teamId }, include: { contacts: true } });
+  if (!team) throw new NotFoundError("Équipe introuvable");
+  const passages = await db.passage.findMany({
+    where: { pool: { centerDay: { center: "finale" } }, ...playsIn(team.id) },
+    include: { pool: { select: { label: true, round: true, centerDay: { select: { date: true } } } } },
+  });
+  if (passages.length === 0) throw new BadRequestError(`${team.quadrigram} n'est dans aucune poule de la finale`);
+
+  const ids = [...new Set(passages.flatMap((p) => [p.defenderTeamId, p.opponentTeamId, p.reporterTeamId]))];
+  const teams = new Map((await db.team.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, quadrigram: true } })).map((t) => [t.id, t]));
+  const wanted = passages.filter((p) => p.opponentTeamId === team.id || p.reporterTeamId === team.id);
+  const reports = await db.finaleReport.findMany({
+    where: { OR: wanted.map((p) => ({ teamId: p.defenderTeamId, problemNumber: p.problemNumber })) },
+  });
+  const { states, attachmentInfo, buffers } = await reportFilesFor(wanted, teams, reports, reportFiles);
+
+  const byRound = new Map<number, typeof passages>();
+  for (const p of passages) byRound.set(p.pool.round, [...(byRound.get(p.pool.round) ?? []), p]);
+  const convocation = buildFinaleConvocation({
     team,
-    center: { name: centerName(day.center), online: day.center === "online" },
-    date: day.date,
-    passages: passages.map((p) => ({ ...p, poolLabel: p.pool.label })),
+    rounds: [...byRound].map(([round, list]) => ({
+      round,
+      date: list[0].pool.centerDay?.date ?? "",
+      passages: list.map((p) => ({ ...p, poolLabel: p.pool.label })),
+    })),
     teams,
-    reportState: (teamId, problem) => states.get(key(teamId, problem)) ?? "missing",
+    reportState: (id, problem) => states.get(key(id, problem)) ?? "missing",
     uploadUrl: UPLOAD_URL,
-    template: template ?? (await mailTemplate()),
+    template: template ?? (await mailTemplate("finale")),
   });
-
-  const files = convocation.attachments.flatMap((a) => {
-    const content = buffers.get(key(a.teamId, a.problemNumber));
-    return content ? [{ filename: a.filename, content }] : [];
-  });
-
-  return {
-    ...convocation,
-    to: recipientsOf(team.contacts),
-    attachmentInfo,
-    files,
-  };
+  return withFiles(convocation, team.contacts, attachmentInfo, buffers);
 }

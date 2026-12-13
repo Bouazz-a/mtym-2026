@@ -10,7 +10,7 @@ import { EmptyState, LoadError, Picker, StatCard } from "@/features/shared/widge
 import { queryState } from "@/features/shared/queryState";
 import { getCenterDays } from "@/lib/repositories/centerDayRepository";
 import {
-  getDraftPreview, getMailingPreview, getMailings, getMailTemplate, resetMailTemplate, saveMailTemplate, sendMailing,
+  getDraftPreview, getFinaleMailings, getMailingPreview, getMailings, getMailTemplate, resetMailTemplate, saveMailTemplate, sendMailing,
 } from "@/lib/repositories/mailingRepository";
 import { errorMessage } from "@/lib/services/errors";
 import type { Center, CenterDay, MailingAttachment, MailingRole, MailTemplate, MailTemplateInfo, TeamMailingRow } from "@/types";
@@ -39,20 +39,7 @@ export function ConvocationsPage() {
 
   if (daysQ.isLoading) return <PageLoading />;
   if (daysQ.isError) return <LoadError onRetry={() => daysQ.refetch()} />;
-  // shortcut: the finale's convocations cover both days and go to the finalist
-  // students, a status the main site doesn't have yet; they come with part 2
-  if (phase === "finale") {
-    return (
-      <PageMotion className="space-y-10">
-        <PageHeader eyebrow="Gestion du tournoi" title="Convocations" sub="Un email par équipe finaliste avant la finale." />
-        <EmptyState
-          icon={CalendarIcon}
-          title="Pas encore de convocations pour la finale"
-          sub="Elles couvriront les deux journées et partiront aux élèves finalistes, dès que le site principal leur donnera ce statut."
-        />
-      </PageMotion>
-    );
-  }
+  if (phase === "finale") return <FinaleMailings />;
 
   const days = daysQ.data ?? [];
   const centers = phaseCenters(phase).filter((c) => days.some((d) => d.center === c.value));
@@ -214,17 +201,7 @@ function DayMailings({
           <StatCard label="Sans email" value={noEmail.length} progressColor="var(--clay)" />
         </Stagger>
 
-        {progress && (
-          <BrutalCard withCorners={false} className="px-5 py-4" role="status">
-            <div className="flex items-center justify-between font-mont text-xs uppercase tracking-widest mb-2" style={{ color: "var(--forest)", fontWeight: 800 }}>
-              <span>Envoi : {progress.current}</span>
-              <span>{progress.done}/{progress.total}</span>
-            </div>
-            <div style={{ height: 6, background: "var(--paper-2)" }}>
-              <div style={{ height: "100%", width: `${(progress.done / progress.total) * 100}%`, background: "var(--saffron)", transition: "width 200ms" }} />
-            </div>
-          </BrutalCard>
-        )}
+        {progress && <SendProgress progress={progress} />}
 
         {teams.length === 0 ? (
           <EmptyState icon={CalendarIcon} title="Aucune équipe ce jour" sub="Répartissez d'abord les équipes du centre entre ses jours." />
@@ -300,10 +277,173 @@ function DayMailings({
   );
 }
 
+// ─── The finale: one email per finalist, both rounds ─────────────────
+
+function FinaleMailings() {
+  const queryClient = useQueryClient();
+  const boardQ = useQuery({ queryKey: ["mailings", "finale"], queryFn: getFinaleMailings });
+  const [preview, setPreview] = useState<TeamMailingRow | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [confirm, setConfirm] = useState<TeamMailingRow[] | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number; current: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = queryState(boardQ);
+  if (load.loading) return <PageLoading />;
+  if (load.failed) return <LoadError onRetry={load.retry} />;
+
+  const { mailConfigured, drawValidated: drawn, teams } = boardQ.data!;
+  const fresh = teams.filter((t) => t.recipients > 0 && t.status === "never");
+  const noEmail = teams.filter((t) => t.recipients === 0);
+  const sent = teams.filter((t) => t.status === "sent").length;
+  const canSend = mailConfigured && drawn && !progress;
+
+  // One team per request; stops on the first failure
+  const sendAll = async (rows: TeamMailingRow[]) => {
+    setConfirm(null);
+    setError(null);
+    for (const [i, row] of rows.entries()) {
+      setProgress({ done: i, total: rows.length, current: row.quadrigram });
+      try {
+        await sendMailing(row.teamId, false, undefined, "finale");
+      } catch (err) {
+        setError(`${row.quadrigram} : ${errorMessage(err).replace(/\.$/, "")}. Envoi arrêté (${i}/${rows.length} envoyées).`);
+        break;
+      }
+    }
+    setProgress(null);
+    await queryClient.invalidateQueries({ queryKey: ["mailings"] });
+  };
+
+  return (
+    <PageMotion className="space-y-8">
+      <PageHeader
+        eyebrow="Finale"
+        title="Convocations"
+        sub="Un email par équipe finaliste : ses passages des deux tours, les problèmes qu'elle défend, oppose et rapporte, avec les rapports à lire en pièce jointe. Envoyez-vous un test avant d'envoyer aux équipes."
+        right={
+          <div className="flex items-center gap-2 flex-wrap">
+            <Btn variant="ghost" size="sm" onClick={() => setEditing(true)} disabled={teams.length === 0}>Modifier le mail</Btn>
+            <Btn size="sm" disabled={!canSend || fresh.length === 0} onClick={() => setConfirm(fresh)}>Envoyer aux finalistes ({fresh.length})</Btn>
+          </div>
+        }
+      />
+      {!mailConfigured && (
+        <Alert tone="warning" title="Envoi non configuré">
+          Les aperçus fonctionnent, mais aucun email ne peut partir : les réglages SMTP manquent dans le fichier backend/.env du serveur.
+        </Alert>
+      )}
+      {!drawn && (
+        <Alert tone="warning" title="Tirage pas encore fait">
+          Les convocations partent quand les deux tours sont tirés, sur <Link to="/tournoi" className="underline font-semibold">Tirage des deux tours</Link>. Les tests restent possibles.
+        </Alert>
+      )}
+      {noEmail.length > 0 && (
+        <Alert tone="warning" title="Équipes sans adresse email">
+          {noEmail.map((t) => t.quadrigram).join(", ")} : aucun membre n'a d'email importé depuis le site principal, elles ne recevront rien.
+        </Alert>
+      )}
+      {error && <Alert>{error}</Alert>}
+      {progress && <SendProgress progress={progress} />}
+
+      {teams.length === 0 ? (
+        <EmptyState icon={CalendarIcon} title="Pas encore de poules" sub="Les finalistes apparaissent ici une fois le tirage fait." />
+      ) : (
+        <>
+          <Stagger className="grid grid-cols-2 lg:grid-cols-3 gap-6">
+            <StatCard label="Finalistes" value={teams.length} />
+            <StatCard label="Convocations envoyées" value={sent} denom={teams.length} progressColor="var(--sage)" highlight={sent === teams.length} />
+            <StatCard label="Sans email" value={noEmail.length} progressColor="var(--clay)" />
+          </Stagger>
+          <BrutalCard className="overflow-hidden">
+            <div className="table-scroll">
+              <table className="brutal-table">
+                <thead>
+                  <tr>
+                    <th>Équipe</th>
+                    <th className="col-tight" title="Membres ayant un email">Destinataires</th>
+                    {[1, 2].map((r) => <th key={r} className="col-tight">Tour {r}</th>)}
+                    <th className="col-tight">Statut</th>
+                    <th className="col-tight" style={{ borderRight: "none" }} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {teams.map((t) => (
+                    <tr key={t.teamId}>
+                      <td>
+                        <div className="font-mont text-xs" style={{ color: "var(--forest)", fontWeight: 900, letterSpacing: "0.05em" }}>{t.quadrigram}</div>
+                        <div className="font-open text-xs" style={{ color: "var(--ink-soft)" }}>{t.name}</div>
+                      </td>
+                      <td className="col-tight font-mont text-xs" style={{ color: t.recipients === 0 ? "var(--clay)" : "var(--ink)", fontWeight: 700 }}>
+                        {t.recipients}/{t.members}
+                      </td>
+                      {(t.rounds ?? []).map((r) => (
+                        <td key={r.round} className="col-tight">
+                          <div className="grid gap-0.5 text-xs">
+                            <span className="font-mont" style={{ color: "var(--ink-soft)", fontWeight: 700 }}>{r.pool ?? "?"}</span>
+                            <span>Déf. {r.defense ? <Problem n={r.defense.problem} /> : "-"}</span>
+                            <span>Opp. <Against role={r.opposition} /></span>
+                            <span>Rap. <Against role={r.report} /></span>
+                          </div>
+                        </td>
+                      ))}
+                      <td className="col-tight"><StatusBadge row={t} /></td>
+                      <td className="col-tight" style={{ borderRight: "none" }}>
+                        <Btn variant="ghost" size="sm" onClick={() => setPreview(t)}>Aperçu</Btn>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </BrutalCard>
+        </>
+      )}
+
+      {confirm && (
+        <Modal
+          open
+          title="Envoyer les convocations de la finale"
+          onClose={() => setConfirm(null)}
+          width={480}
+          footer={
+            <>
+              <Btn variant="ghost" onClick={() => setConfirm(null)}>Annuler</Btn>
+              <Btn onClick={() => sendAll(confirm)}>Envoyer</Btn>
+            </>
+          }
+        >
+          <p className="font-open text-sm" style={{ color: "var(--ink)" }}>
+            {confirm.length} équipe{confirm.length > 1 ? "s" : ""} ({confirm.reduce((s, t) => s + t.recipients, 0)} destinataires) vont
+            recevoir leur convocation : {confirm.map((t) => t.quadrigram).join(", ")}.
+          </p>
+        </Modal>
+      )}
+      {preview && <PreviewModal row={preview} canSend={canSend} onClose={() => setPreview(null)} />}
+      {editing && <TemplateModal teams={teams} onClose={() => setEditing(false)} />}
+    </PageMotion>
+  );
+}
+
+function SendProgress({ progress }: { progress: { done: number; total: number; current: string } }) {
+  return (
+    <BrutalCard withCorners={false} className="px-5 py-4" role="status">
+      <div className="flex items-center justify-between font-mont text-xs uppercase tracking-widest mb-2" style={{ color: "var(--forest)", fontWeight: 800 }}>
+        <span>Envoi : {progress.current}</span>
+        <span>{progress.done}/{progress.total}</span>
+      </div>
+      <div style={{ height: 6, background: "var(--paper-2)" }}>
+        <div style={{ height: "100%", width: `${(progress.done / progress.total) * 100}%`, background: "var(--saffron)", transition: "width 200ms" }} />
+      </div>
+    </BrutalCard>
+  );
+}
+
 // ─── The admin's words: subject, title, opening ──────────────────────
 
 function TemplateModal({ teams, onClose }: { teams: TeamMailingRow[]; onClose: () => void }) {
-  const infoQ = useQuery({ queryKey: ["mail-template"], queryFn: getMailTemplate });
+  const { phase } = usePhase();
+  const infoQ = useQuery({ queryKey: ["mail-template", phase], queryFn: () => getMailTemplate(phase) });
   if (infoQ.data) return <TemplateEditor info={infoQ.data} teams={teams} onClose={onClose} />;
   return (
     <Modal open title="Modifier le mail" onClose={onClose} width="min(30rem, calc(100vw - 2rem))">
@@ -330,6 +470,7 @@ const sameTemplate = (a: MailTemplate, b: MailTemplate) => TEMPLATE_FIELDS.every
 // cursor of the last field used.
 function TemplateEditor({ info, teams, onClose }: { info: MailTemplateInfo; teams: TeamMailingRow[]; onClose: () => void }) {
   const queryClient = useQueryClient();
+  const { phase } = usePhase();
   const [draft, setDraft] = useState(info.template);
   const [sampleId, setSampleId] = useState(teams[0]?.teamId ?? "");
   const [field, setField] = useState<keyof MailTemplate>("intro");
@@ -343,8 +484,8 @@ function TemplateEditor({ info, teams, onClose }: { info: MailTemplateInfo; team
 
   const settled = useSettled(draft, 400);
   const previewQ = useQuery({
-    queryKey: ["mailing-draft-preview", sampleId, settled],
-    queryFn: () => getDraftPreview(sampleId, settled),
+    queryKey: ["mailing-draft-preview", phase, sampleId, settled],
+    queryFn: () => getDraftPreview(sampleId, settled, phase),
     enabled: Boolean(sampleId),
     placeholderData: keepPreviousData,
     retry: false,
@@ -371,7 +512,7 @@ function TemplateEditor({ info, teams, onClose }: { info: MailTemplateInfo; team
     setBusy(true);
     setError(null);
     try {
-      await (sameTemplate(draft, info.defaults) ? resetMailTemplate() : saveMailTemplate(draft));
+      await (sameTemplate(draft, info.defaults) ? resetMailTemplate(phase) : saveMailTemplate(draft, phase));
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["mail-template"] }),
         queryClient.invalidateQueries({ queryKey: ["mailing-preview"] }),
@@ -502,7 +643,8 @@ function TemplateEditor({ info, teams, onClose }: { info: MailTemplateInfo; team
 function PreviewModal({ row, canSend, onClose }: { row: TeamMailingRow; canSend: boolean; onClose: () => void }) {
   const queryClient = useQueryClient();
   const { user } = useSession();
-  const previewQ = useQuery({ queryKey: ["mailing-preview", row.teamId], queryFn: () => getMailingPreview(row.teamId), staleTime: 0 });
+  const { phase } = usePhase();
+  const previewQ = useQuery({ queryKey: ["mailing-preview", phase, row.teamId], queryFn: () => getMailingPreview(row.teamId, phase), staleTime: 0 });
   const [testTo, setTestTo] = useState(user?.email ?? "");
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -511,7 +653,7 @@ function PreviewModal({ row, canSend, onClose }: { row: TeamMailingRow; canSend:
     setBusy(true);
     setNotice(null);
     try {
-      const res = await sendMailing(row.teamId, test, test ? testTo.trim() : undefined);
+      const res = await sendMailing(row.teamId, test, test ? testTo.trim() : undefined, phase);
       if (test) {
         setNotice({ tone: "success", text: `Test envoyé à ${res.sentTo.join(", ")}.` });
       } else {

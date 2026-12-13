@@ -1,5 +1,5 @@
 import type { Criterion, PoolDetails, ReportEvaluation, Team } from "@/types";
-import { finalGrade, outOf20, percent, teamResults, writtenReportNotes, type NoteSet, type PassageResult } from "./results";
+import { finalGrade, finaleTeamResults, outOf20, percent, teamResults, writtenReportNotes, type NoteSet, type PassageResult } from "./results";
 
 const WEIGHTS = { defender: 9, opponent: 3, reporter: 2, report: 5 };
 const set = (teamId: string, average: number | null, max = 10): NoteSet => ({ teamId, max, notes: [], average });
@@ -90,5 +90,44 @@ describe("written reports", () => {
     expect(outOf20({ teamId: "A", max: 8, notes: [{ juryId: "j", total: 6, globalRemark: null }], average: 6 })).toEqual({
       teamId: "A", max: 20, notes: [{ juryId: "j", total: 15, globalRemark: null }], average: 15,
     });
+  });
+});
+
+describe("the finale's results", () => {
+  // A round's passage where A defends, B opposes, C reports
+  const passage = (id: string, notes: { A: number | null; B: number | null; C: number | null; report: number | null }): PassageResult => ({
+    pool: { id: `pool-${id}` } as PoolDetails,
+    passage: { id } as PassageResult["passage"],
+    oral: { defender: set("A", notes.A), opponent: set("B", notes.B), reporter: set("C", notes.C) },
+    report: set("A", notes.report, 20),
+    expected: 8,
+    done: 0,
+  });
+  const byTeam = (rows: ReturnType<typeof finaleTeamResults>) => new Map(rows.map((r) => [r.teamId, r]));
+
+  it("averages a team's two passages in each role, and its two reports", () => {
+    const a = byTeam(finaleTeamResults([passage("r1", { A: 8, B: 6, C: 5, report: 10 }), passage("r2", { A: 6, B: 4, C: 7, report: 14 })], WEIGHTS)).get("A")!;
+    expect(a.notes.defender!.average).toBe(7);
+    expect(a.notes.report!.average).toBe(12);
+    expect(a.notes.report!.max).toBe(20);
+  });
+
+  it("counts the rounds graded so far, the others leaving the note as it is", () => {
+    const a = byTeam(finaleTeamResults([passage("r1", { A: 8, B: null, C: null, report: null }), passage("r2", { A: null, B: null, C: null, report: null })], WEIGHTS)).get("A")!;
+    expect(a.notes.defender!.average).toBe(8);
+    expect(a.notes.report!.average).toBeNull();
+    expect(a.final).toBeNull(); // the report is still missing
+  });
+
+  it("gives the qualifiers' formula on the averaged notes", () => {
+    // Team A defends in round 1 and reports in round 2, etc: each team plays each role once here
+    const r1 = passage("r1", { A: 8, B: 6, C: 5, report: 10 });
+    const r2: PassageResult = { ...passage("r2", { A: null, B: null, C: null, report: null }),
+      oral: { defender: set("B", 4), opponent: set("C", 2), reporter: set("A", 10) }, report: set("B", 20, 20) };
+    const r3: PassageResult = { ...passage("r3", { A: null, B: null, C: null, report: null }),
+      oral: { defender: set("C", 10), opponent: set("A", 5), reporter: set("B", 5) }, report: set("C", 0, 20) };
+    const a = byTeam(finaleTeamResults([r1, r2, r3], WEIGHTS)).get("A")!;
+    // (9×80 + 3×50 + 2×100 + 5×50) / 19
+    expect(a.final).toBeCloseTo((720 + 150 + 200 + 250) / 19);
   });
 });

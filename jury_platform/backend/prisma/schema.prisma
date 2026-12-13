@@ -157,6 +157,8 @@ model TeamMailing {
   sentAt     DateTime @default(now())
   sentBy     String // the admin's name at that moment, like AuditLog
   recipients String[]
+  // A qualifier convocation (one day) or the finale's (both rounds)
+  phase      Phase    @default(qualifs)
 
   team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
 
@@ -168,6 +170,7 @@ model TeamMailing {
 // subject, its title and its opening, up to the IMPORTANT box, with
 // {variables} filled in per team (services/convocation.ts). One row, and
 // none until the admin edits it: the defaults live in the code.
+// The admin's words in the convocations: id 1 the qualifiers', id 2 the finale's
 model MailTemplate {
   id        Int      @id @default(1)
   subject   String

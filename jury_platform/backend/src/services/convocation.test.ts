@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildConvocation, DEFAULT_TEMPLATE, longDate, recipientsOf, unknownVariables, type ConvocationInput, type ConvocationPassage, type ReportState,
+  buildConvocation, buildFinaleConvocation, DEFAULT_TEMPLATE, longDate, recipientsOf, unknownVariables, type ConvocationInput, type ConvocationPassage, type ReportState,
 } from "./convocation";
 
 const TEAMS = new Map(["ALFA", "BETA", "GAMA", "DELT"].map((q) => [q, { id: q, quadrigram: q, name: `Équipe ${q}` }]));
@@ -205,5 +205,51 @@ describe("recipients", () => {
   it("keeps each well-formed address once", () => {
     expect(recipientsOf([{ email: " A@x.ma " }, { email: "a@x.ma" }, { email: "pas-un-email" }, { email: "b@y.org" }]))
       .toEqual(["a@x.ma", "b@y.org"]);
+  });
+});
+
+describe("the finale's email", () => {
+  // Round 1 in pool A3, round 2 in pool B7: ALFA plays every role in each
+  const round = (label: string, quads: string[], first: number): ConvocationPassage[] =>
+    pool(quads).slice(0, 3).map((p, i) => ({ ...p, poolLabel: label, problemNumber: ((first + i - 1) % 4) + 1, extraTeamId: null }));
+  const finale = (state: ReportState = "attached") => buildFinaleConvocation({
+    team: TEAMS.get("ALFA")!,
+    rounds: [
+      { round: 2, date: "2026-12-26", passages: round("B7", ["ALFA", "GAMA", "DELT"], 3) },
+      { round: 1, date: "2026-12-25", passages: round("A3", ["ALFA", "BETA", "GAMA"], 1) },
+    ],
+    teams: TEAMS,
+    reportState: () => state,
+    uploadUrl: "mtym.mathmaroc.org",
+  });
+
+  it("covers both days, round 1 first, with their pools", () => {
+    const c = finale();
+    expect(c.subject).toBe("[MTYM 2026] Finale : vos passages des deux tours");
+    expect(c.text).toContain("VOTRE FINALE, VENDREDI 25 DÉCEMBRE ET SAMEDI 26 DÉCEMBRE");
+    expect(c.text).toContain("Tour 1 : vendredi 25 décembre, poule A3");
+    expect(c.text.indexOf("TOUR 1, VENDREDI 25 DÉCEMBRE (POULE A3)")).toBeLessThan(c.text.indexOf("TOUR 2, SAMEDI 26 DÉCEMBRE (POULE B7)"));
+  });
+
+  it("has every role of both rounds, each with its problem", () => {
+    const c = finale();
+    expect(c.text.match(/Vous défendez : problème/g)).toHaveLength(2);
+    expect(c.text.match(/Vous opposez : problème/g)).toHaveLength(2);
+    expect(c.text.match(/Vous rapportez : problème/g)).toHaveLength(2);
+    expect(c.text).toContain("Vous défendez : problème 1");
+    expect(c.text).toContain("Vous défendez : problème 3");
+  });
+
+  it("attaches the four reports it opposes and reports on, or says they're missing", () => {
+    expect(finale().attachments).toHaveLength(4);
+    const missing = finale("missing");
+    expect(missing.attachments).toHaveLength(0);
+    expect(missing.text.match(/n'a pas encore été déposé/g)).toHaveLength(4);
+  });
+
+  it("heads with « Finale » and uses no long dashes", () => {
+    const c = finale();
+    expect(c.html).toContain("Finale");
+    expect(c.html + c.text).not.toMatch(/[—–]/);
   });
 });
