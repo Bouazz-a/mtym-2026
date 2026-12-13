@@ -1285,10 +1285,49 @@ textarea.focus-ring:focus,
   .ceremony-verdict .ceremony-open { min-height: 2.75rem; }
 }
 
+/* The wheel that calls the next team (ceremony/Wheel.tsx): the screen, then
+   the same words and button as a reveal */
+.ceremony-wheel {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  display: flex;
+  flex-direction: column;
+  background: var(--forest);
+  color: var(--paper);
+  animation: ceremony-in 200ms ease-out both;
+}
+.ceremony-wheel-stage {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  padding: 2rem 1rem 0;
+}
+.ceremony-wheel-disc {
+  position: relative;
+  width: min(88vw, calc(100dvh - 16rem));
+  aspect-ratio: 1;
+}
+.ceremony-wheel-canvas { position: absolute; inset: 0; }
+/* Points down at the top of the wheel, where the library reads the winner */
+.ceremony-wheel-pointer {
+  position: absolute;
+  top: -0.9rem;
+  left: 50%;
+  width: 2.4rem;
+  height: 2.8rem;
+  margin-left: -1.2rem;
+  background: var(--saffron);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  transform-origin: 50% 20%;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 45%));
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ceremony-card--turn,
   .ceremony-card--both > span + span,
-  .ceremony-reveal { animation: none; }
+  .ceremony-reveal, .ceremony-wheel { animation: none; }
   .ceremony-card--closed, .ceremony-open, .ceremony-campus { transition: none; }
   .ceremony-card--closed[aria-pressed="true"], .ceremony-open:active { transform: none; }
 }

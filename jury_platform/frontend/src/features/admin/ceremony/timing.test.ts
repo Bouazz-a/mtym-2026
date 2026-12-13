@@ -1,20 +1,8 @@
-import { FRONT, FRONT_EASE, SETTLE, SQUALL, SWAP, TOTAL } from "./timing";
-
-// How far along a cubic-bezier is at time t (0 to 1), as a browser works it out
-function eased([x1, y1, x2, y2]: readonly number[], t: number): number {
-  const at = (a: number, b: number, u: number) => 3 * a * u * (1 - u) ** 2 + 3 * b * u ** 2 * (1 - u) + u ** 3;
-  let [low, high] = [0, 1];
-  for (let i = 0; i < 50; i++) {
-    const mid = (low + high) / 2;
-    if (at(x1, x2, mid) < t) low = mid;
-    else high = mid;
-  }
-  return at(y1, y2, low);
-}
+import { FRONT, FRONT_EASE, SETTLE, SQUALL, SWAP, TOTAL, WHEEL_EASE, cubicBezier } from "./timing";
 
 describe("the timing, in seconds", () => {
   it("swaps the letters when the cloud is right in front of them", () => {
-    expect(eased(FRONT_EASE, (SWAP - FRONT[0]) / (FRONT[1] - FRONT[0]))).toBeCloseTo(0.5, 2);
+    expect(cubicBezier(FRONT_EASE, (SWAP - FRONT[0]) / (FRONT[1] - FRONT[0]))).toBeCloseTo(0.5, 2);
   });
 
   it("crosses the letters during the squall, and is past them when the problem is announced", () => {
@@ -28,5 +16,12 @@ describe("the timing, in seconds", () => {
     SETTLE.slice(1).forEach((s, i) => {
       expect(s.from).toBeGreaterThan(SETTLE[i].from);
     });
+  });
+
+  it("slows the wheel down from the start, and never turns it back", () => {
+    const at = Array.from({ length: 101 }, (_, i) => cubicBezier(WHEEL_EASE, i / 100));
+    expect(at[10]).toBeGreaterThan(0.3); // fast at once
+    for (let i = 1; i < at.length; i++) expect(at[i]).toBeGreaterThanOrEqual(at[i - 1]);
+    expect(at[100]).toBeCloseTo(1);
   });
 });

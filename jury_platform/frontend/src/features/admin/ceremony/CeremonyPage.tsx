@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Navigate } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Alert, Btn, PageLoading } from "@/features/shared/primitives";
@@ -20,11 +20,12 @@ import { useAction } from "../useAction";
 import { CardBoard } from "./CardBoard";
 import type { Campus } from "./campus";
 import { CampusStage, Reveal } from "./Reveal";
+import { Wheel } from "./Wheel";
 
 // The public draw of the finale, on a screen everyone watches (projected or
 // shared): a page of its own, without the platform's bars. An admin drives
-// it: the team called says a number, the admin chooses the card, then opens
-// it. Choosing and opening are two gestures: a slip reveals nothing. The
+// it: a wheel calls the next team, the team says a number, the admin chooses
+// the card, then opens it. Choosing and opening are two gestures: a slip reveals nothing. The
 // server alone knows what is behind a card (backend services/finaleCeremony.ts),
 // and draws round 2 with the last one.
 
@@ -40,6 +41,9 @@ export function CeremonyPage() {
   const poolsQ = useQuery({ queryKey: ["pools"], queryFn: () => getPools(), enabled: ended });
 
   const [asked, setAsked] = useState<string | null>(null); // a team called out of order
+  const [spun, setSpun] = useState<string | null>(null); // the team the wheel has shown
+  const [wheel, setWheel] = useState(false);
+  const focusOnArrival = useCallback((el: HTMLElement | null) => el?.focus(), []); // once, as it appears
   const [selected, setSelected] = useState<number | null>(null);
   const [reveal, setReveal] = useState<{ card: CeremonyCard; team: Team | undefined } | null>(null);
   // The cards as everyone saw them when « Ouvrir » was pressed: the page goes
@@ -72,6 +76,9 @@ export function CeremonyPage() {
   const calledId = calledTeam(ceremony, asked);
   const called = calledId ? teamById.get(calledId) : undefined;
   const waiting = waitingTeams(ceremony);
+  // Known once the wheel has shown it, or the admin called it, or it is the last
+  const known = calledId !== null && (calledId === spun || calledId === asked || waiting.length === 1);
+  const byName = (ids: string[]) => [...ids].sort((a, b) => quad(a).localeCompare(quad(b))); // says nothing of the order
   const closed = closedCards(ceremony);
 
   // Round 2, once drawn and everyone has seen the last card
@@ -116,7 +123,7 @@ export function CeremonyPage() {
 
   return (
     <div className="ceremony">
-      <div className="ceremony-stage" inert={reveal !== null}>
+      <div className="ceremony-stage" inert={reveal !== null || wheel}>
         <header className="ceremony-bar">
           <img src={AppLogo} alt="MTYM" className="ceremony-logo" />
           <p className="ceremony-title">Finale, {done ? "les deux tours" : "tirage du tour 1"}</p>
@@ -138,13 +145,17 @@ export function CeremonyPage() {
               </>
             ) : (
               <>
-                <h1>{called?.quadrigram ?? "?"}</h1>
-                <p className="ceremony-name">{called?.name}</p>
+                <h1>{known ? called?.quadrigram : "?"}</h1>
+                <p className="ceremony-name">{known ? called?.name : "Quelle équipe choisit maintenant ?"}</p>
                 <p className="ceremony-ask">
-                  {selected === null ? `Choisissez l'une des ${closed.length} cartes fermées.` : `Vous avez choisi la carte ${selected}.`}
+                  {!known
+                    ? `La roue désigne l'une des ${waiting.length} équipes qui attendent.`
+                    : selected === null ? `Choisissez l'une des ${closed.length} cartes fermées.` : `Vous avez choisi la carte ${selected}.`}
                 </p>
                 <div className="ceremony-actions">
-                  {selected === null ? (
+                  {!known ? (
+                    <button ref={focusOnArrival} type="button" className="ceremony-open" disabled={busy} onClick={() => setWheel(true)}>Tourner la roue</button>
+                  ) : selected === null ? (
                     <Btn variant="ghostDark" size="sm" disabled={busy} onClick={() => choose(randomCard(ceremony))}>Carte au hasard</Btn>
                   ) : (
                     <>
@@ -167,7 +178,7 @@ export function CeremonyPage() {
             selected={selected}
             justOpened={justOpened}
             round2={round2}
-            disabled={busy}
+            disabled={busy || !known}
             onSelect={choose}
           />
 
@@ -182,16 +193,13 @@ export function CeremonyPage() {
                   </div>
                 ))}
               </dl>
-              <p className="ceremony-next">
-                {waiting.length > 1
-                  ? <>Ensuite : <strong>{waiting.filter((id) => id !== calledId).slice(0, 4).map(quad).join(", ")}</strong></>
-                  : "Dernière équipe"}
-              </p>
+              <p className="ceremony-next">{waiting.length > 1 ? `${waiting.length} équipes attendent leur tour` : "Dernière équipe"}</p>
               {waiting.length > 1 && (
                 <label className="ceremony-other">
                   <span>Appeler une autre équipe</span>
-                  <select value={calledId ?? ""} disabled={busy} onChange={(e) => { setAsked(e.target.value); setSelected(null); }}>
-                    {waiting.map((id) => <option key={id} value={id}>{quad(id)} ({teamById.get(id)?.name ?? ""})</option>)}
+                  <select value={known ? calledId ?? "" : ""} disabled={busy} onChange={(e) => { setAsked(e.target.value); setSelected(null); }}>
+                    {!known && <option value="" disabled>Choisir une équipe</option>}
+                    {byName(waiting).map((id) => <option key={id} value={id}>{quad(id)} ({teamById.get(id)?.name ?? ""})</option>)}
                   </select>
                 </label>
               )}
@@ -201,6 +209,13 @@ export function CeremonyPage() {
       </div>
 
       {!done && <CampusStage ref={campus} />}
+      {wheel && called && (
+        <Wheel
+          teams={waiting.map((id) => teamById.get(id)).filter((t): t is Team => Boolean(t))}
+          winner={called}
+          onDone={() => { setSpun(called.id); setWheel(false); }}
+        />
+      )}
       {reveal && (
         <Reveal
           key={reveal.card.number}

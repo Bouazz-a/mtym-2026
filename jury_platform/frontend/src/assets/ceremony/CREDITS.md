@@ -20,3 +20,5 @@ for what is made from them. The page names them during the reveal, and links
 here are the rest of it.
 
 The university's logo is not used: it is a trademark.
+
+The wheel that calls the teams is drawn by [spin-wheel](https://github.com/CrazyTim/spin-wheel) (CrazyTim, MIT licence), copied with its licence in `src/vendor/spin-wheel/`.

@@ -14,3 +14,20 @@ export const SETTLE = [
   { from: 3, to: 4.6 },
   { from: 4.4, to: 6.4 },
 ];
+
+// The wheel that calls the next team: it slows down for a long time, so the
+// room has time to guess
+export const WHEEL_SECONDS = 4.6;
+export const WHEEL_EASE = [0.12, 0.6, 0.08, 1] as const; // a cubic-bezier
+
+// How far along a cubic-bezier is at time t (0 to 1), as a browser works it out
+export function cubicBezier([x1, y1, x2, y2]: readonly number[], t: number): number {
+  const at = (a: number, b: number, u: number) => 3 * a * u * (1 - u) ** 2 + 3 * b * u ** 2 * (1 - u) + u ** 3;
+  let [low, high] = [0, 1];
+  for (let i = 0; i < 40; i++) {
+    const mid = (low + high) / 2;
+    if (at(x1, x2, mid) < t) low = mid;
+    else high = mid;
+  }
+  return at(y1, y2, low);
+}
