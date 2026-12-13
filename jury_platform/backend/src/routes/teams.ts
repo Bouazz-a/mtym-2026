@@ -11,8 +11,8 @@ import { asyncRoute, BadRequestError, ConflictError, NotFoundError } from "../ut
 
 const router = Router();
 
-// Report and presentation ids + problem numbers only — a file itself is
-// reached through GET /api/reports/:id/url or /api/presentations/:id/url,
+// Report, presentation and synthesis ids + problem numbers only — a file
+// itself is reached through GET /api/reports/:id/url or /api/presentations/…,
 // which check access per file.
 const teamInclude = {
   reports: {
@@ -20,6 +20,14 @@ const teamInclude = {
     orderBy: { problemNumber: "asc" },
   },
   presentations: {
+    select: { id: true, problemNumber: true },
+    orderBy: { problemNumber: "asc" },
+  },
+  finalePresentations: {
+    select: { id: true, problemNumber: true },
+    orderBy: { problemNumber: "asc" },
+  },
+  finaleSyntheses: {
     select: { id: true, problemNumber: true },
     orderBy: { problemNumber: "asc" },
   },

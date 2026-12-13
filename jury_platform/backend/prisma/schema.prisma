@@ -123,6 +123,9 @@ model Team {
   centerDay         CenterDay?         @relation(fields: [centerDayId], references: [id], onDelete: SetNull)
   reports           TeamReport[]
   presentations     TeamPresentation[]
+  finaleReports       FinaleReport[]
+  finalePresentations FinalePresentation[]
+  finaleSyntheses     FinaleSynthesis[]
   defended          Passage[]          @relation("PassageDefender")
   opposed           Passage[]          @relation("PassageOpponent")
   reported          Passage[]          @relation("PassageReporter")
@@ -188,6 +191,45 @@ model TeamReport {
 // the main site (team_reports of type PRESENTATION), kept in the same bucket
 // as the reports. Never graded: the duo judging that defense opens it.
 model TeamPresentation {
+  id            String @id @default(uuid())
+  teamId        String
+  problemNumber Int
+  fileUrl       String
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, problemNumber])
+}
+
+// The finale's files, from the main site's national types, apart from the
+// qualifiers' (which stay an archive): one per team and problem each.
+// NATIONAL_FINAL: the part B report the duo of the passage grades
+model FinaleReport {
+  id            String @id @default(uuid())
+  teamId        String
+  problemNumber Int
+  fileUrl       String
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, problemNumber])
+}
+
+// NATIONAL_PRESENTATION: what the team shows when it defends that problem
+model FinalePresentation {
+  id            String @id @default(uuid())
+  teamId        String
+  problemNumber Int
+  fileUrl       String
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([teamId, problemNumber])
+}
+
+// NATIONAL_SYNTHESIS: what the team fills as the opponent of a passage on
+// that problem. Not graded: the duo of the passage opens it.
+model FinaleSynthesis {
   id            String @id @default(uuid())
   teamId        String
   problemNumber Int

@@ -80,11 +80,24 @@ scripts/import-dump.sh path/to/dump.sql     # or a pg_dump -Fc .dump file
 scripts/import-from-mainsite.sh             # on the server: straight from the main site's database
 ```
 
+By default this imports **the finale**: for the teams whose status is
+`FINALIST` on the main site (it decides who is a finalist), their
+`NATIONAL_FINAL` reports, `NATIONAL_PRESENTATION` presentations and
+`NATIONAL_SYNTHESIS` syntheses, each in its own table (`FinaleReport`,
+`FinalePresentation`, `FinaleSynthesis`). Teams, qualifier files and emails
+are left as they are; a finalist that filed nothing gets nothing yet. The duo
+judging a finale passage opens the defender's presentation and the
+opponent's synthesis of that problem from the Oral tab. Differences with the
+list of finalists fixed in Résultats are printed as warnings.
+
+The qualifiers' import below runs with `--qualifs` (refused once the finale
+has started: the qualifiers are an archive).
+
 Reports: for each team and problem the jury grades the **final** report when
 there is one, otherwise the **intermediate** one (it stands in until the finals
 are submitted — a plain re-import then switches to them). Force one type with
-`--reports final` (e.g. on competition day, so nobody is graded on an
-intermediate report) or `--reports intermediate`.
+`--qualifs --reports final` (e.g. on competition day, so nobody is graded on an
+intermediate report) or `--qualifs --reports intermediate`.
 
 Presentations: the `PRESENTATION` rows of `team_reports` are imported too,
 whatever `--reports` says. They are never graded: the duo judging a passage

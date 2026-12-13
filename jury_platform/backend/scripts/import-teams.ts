@@ -1,7 +1,14 @@
-// Copies the eligible teams out of the main site's dump into the jury
-// platform. Run through scripts/import-dump.sh, which first loads the dump
-// into the throwaway `mainsite_import` database on the same server.
+// Copies the main site's teams and files into the jury platform. Run through
+// scripts/import-dump.sh, which first loads the dump into the throwaway
+// `mainsite_import` database on the same server. Two scopes (IMPORT_SCOPE):
 //
+// NATIONAL (default): the finale's files of the teams whose status is
+// FINALIST on the main site (it decides who is a finalist): their reports,
+// presentations and syntheses (NATIONAL_FINAL, NATIONAL_PRESENTATION,
+// NATIONAL_SYNTHESIS), each in its own table. Teams, qualifier files and
+// emails are left as they are. A team that filed nothing gets nothing.
+//
+// QUALIFS: the qualifiers' import, refused once the finale has started.
 // Eligible = teams.status APPROVED + intermediate report PASS + a
 // qualification center. Re-runnable: teams are matched on the main site's
 // team id (sourceId). From `users`, only the names (Team.members) and the
@@ -14,6 +21,8 @@ import { teamsOf } from "../src/services/passages";
 import { finaleStarted } from "../src/services/phase";
 
 const SOURCE_DB = "mainsite_import";
+const SCOPE = (process.env.IMPORT_SCOPE ?? "NATIONAL").toUpperCase();
+if (!["NATIONAL", "QUALIFS"].includes(SCOPE)) throw new Error(`IMPORT_SCOPE must be NATIONAL or QUALIFS, got "${SCOPE}"`);
 // Which main-site report the jury grades for each team × problem:
 //   AUTO (default)        the FINAL report when there is one, otherwise the
 //                         INTERMEDIATE one — it stands in until finals are in
@@ -135,14 +144,98 @@ function groupBy<T>(rows: T[], key: (row: T) => number): Map<number, T[]> {
   return out;
 }
 
+// ─── National: the finale's files ───────────────────────────────────────
+
+const FINALIST = "FINALIST";
+// Each national type, and the table it goes to
+const NATIONAL_TYPES = {
+  NATIONAL_FINAL: { table: "finaleReport", label: "reports" },
+  NATIONAL_PRESENTATION: { table: "finalePresentation", label: "presentations" },
+  NATIONAL_SYNTHESIS: { table: "finaleSynthesis", label: "syntheses" },
+} as const;
+type NationalType = keyof typeof NATIONAL_TYPES;
+
+// What the three finale tables have in common, for one loop over them
+interface FileTable {
+  upsert(args: {
+    where: { teamId_problemNumber: { teamId: string; problemNumber: number } };
+    create: { teamId: string; problemNumber: number; fileUrl: string };
+    update: { fileUrl: string };
+  }): Promise<unknown>;
+  deleteMany(args: { where: object }): Promise<{ count: number }>;
+}
+
+async function importNational(src: PrismaClient, db: PrismaClient) {
+  const warnings: string[] = [];
+  const finalists = await src.$queryRaw<{ id: number; quadrigram: string | null }[]>`
+    SELECT id, quadrigram FROM teams WHERE status::text = ${FINALIST} ORDER BY id`;
+  const sourceIds = finalists.map((t) => t.id);
+  const files = await src.$queryRaw<SourceReport[]>`
+    SELECT "teamId", "reportType"::text AS "reportType", "problemNumber", "fileUrl" FROM team_reports
+    WHERE "reportType"::text IN ('NATIONAL_FINAL', 'NATIONAL_PRESENTATION', 'NATIONAL_SYNTHESIS')
+      AND "teamId" = ANY(${sourceIds})`;
+
+  // Finalists come from the qualifiers: a team the platform doesn't have
+  // can't play (it has no history here), so it is only named
+  const teams = await db.team.findMany({ where: { sourceId: { in: sourceIds } }, select: { id: true, sourceId: true, quadrigram: true } });
+  const known = new Set(teams.map((t) => t.sourceId));
+  for (const t of finalists) {
+    if (!known.has(t.id)) warnings.push(`finalist ${t.quadrigram ?? `#${t.id}`} (team #${t.id}) is not in the platform: its files are skipped`);
+  }
+  // The list fixed in Classements, if any: the main site wins, a difference is said
+  const list = await db.finalistList.findUnique({ where: { id: 1 } });
+  if (list) {
+    const listed = new Set(list.teamIds);
+    const onlyMainSite = teams.filter((t) => !listed.has(t.id)).map((t) => t.quadrigram);
+    const onlyList = await db.team.findMany({ where: { id: { in: list.teamIds.filter((id) => !teams.some((t) => t.id === id)) } }, select: { quadrigram: true } });
+    if (onlyMainSite.length) warnings.push(`FINALIST on the main site but not in the platform's list of finalists: ${onlyMainSite.join(", ")}`);
+    if (onlyList.length) warnings.push(`in the platform's list of finalists but not FINALIST on the main site (their finale files are removed): ${onlyList.map((t) => t.quadrigram).join(", ")}`);
+  }
+
+  const counts = Object.fromEntries(Object.keys(NATIONAL_TYPES).map((k) => [k, 0])) as Record<NationalType, number>;
+  let withNothing = 0;
+  await db.$transaction(async (tx) => {
+    for (const [type, { table }] of Object.entries(NATIONAL_TYPES) as [NationalType, (typeof NATIONAL_TYPES)[NationalType]][]) {
+      const store = tx[table] as unknown as FileTable;
+      for (const team of teams) {
+        const rows = files.filter((f) => f.teamId === team.sourceId && f.reportType === type).filter((r) => {
+          if (r.problemNumber && r.problemNumber >= 1 && r.problemNumber <= 4 && r.fileUrl) return true;
+          warnings.push(`${team.quadrigram}: ${type} with problem ${r.problemNumber} / file "${r.fileUrl}" — skipped`);
+          return false;
+        });
+        for (const r of rows) {
+          await store.upsert({
+            where: { teamId_problemNumber: { teamId: team.id, problemNumber: r.problemNumber! } },
+            create: { teamId: team.id, problemNumber: r.problemNumber!, fileUrl: r.fileUrl! },
+            update: { fileUrl: r.fileUrl! },
+          });
+        }
+        await store.deleteMany({ where: { teamId: team.id, problemNumber: { notIn: rows.map((r) => r.problemNumber!) } } });
+        counts[type] += new Set(rows.map((r) => r.problemNumber)).size;
+      }
+      // Teams that are no longer finalists keep no finale file
+      await store.deleteMany({ where: { teamId: { notIn: teams.map((t) => t.id) } } });
+    }
+  }, { timeout: 120_000 });
+  for (const team of teams) if (!files.some((f) => f.teamId === team.sourceId)) withNothing++;
+
+  console.log(`Finalists (status ${FINALIST} on the main site): ${finalists.length}, ${teams.length} in the platform`);
+  console.log(`Finale files: ${Object.entries(NATIONAL_TYPES).map(([type, { label }]) => `${counts[type as NationalType]} ${label}`).join(", ")} — ${withNothing} finalist(s) filed nothing yet`);
+  for (const w of warnings) console.warn(`warning: ${w}`);
+}
+
+// ─── Qualifiers ─────────────────────────────────────────────────────────
+
 async function main() {
   const src = new PrismaClient({ datasources: { db: { url: sourceUrl() } } });
   const db = new PrismaClient();
   const warnings: string[] = [];
 
   try {
-    // It replaces and deletes qualifier teams and reports. shortcut: refused for
-    // good until it can import the finale's reports apart (part 2)
+    if (SCOPE === "NATIONAL") return await importNational(src, db);
+
+    // It replaces and deletes qualifier teams and reports: the qualifiers are
+    // an archive once the finale has started
     if (await finaleStarted(db)) throw new Error("La finale a commencé : les qualifications sont archivées, l'import est refusé.");
     const source = await readSource(src);
     const membersByTeam = groupBy(source.members, (m) => m.teamId);

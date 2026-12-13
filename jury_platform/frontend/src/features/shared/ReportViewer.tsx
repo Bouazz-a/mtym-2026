@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Alert, BrutalCard, Btn, Modal } from "./primitives";
-import { getPresentationUrl, getReportUrl } from "@/lib/repositories/reportRepository";
+import { getFinaleFileUrl, getPresentationUrl, getReportUrl } from "@/lib/repositories/reportRepository";
 import { errorMessage } from "@/lib/services/errors";
 
 // A team's report PDF from the main site's bucket, in three shapes:
@@ -14,7 +14,8 @@ import { errorMessage } from "@/lib/services/errors";
 //   keeps which one is open, so it holds a single modal.
 //
 // PresentationViewer is the ReportViewer of the presentation a team shows
-// when it defends: the same button and modal, in rose.
+// when it defends: the same button and modal, in rose. At the finale it also
+// opens the synthesis the opponent fills.
 //
 // The signed link expires after ten minutes; an already-loaded PDF keeps
 // showing, and both shapes can hand it over to a new tab (phone browsers
@@ -119,14 +120,20 @@ export function ReportViewer({
   );
 }
 
-export function PresentationViewer({ presentationId, src, title }: { presentationId: string; src?: string; title: string }) {
+export function PresentationViewer({ presentationId, kind = "qualifs", src, title }: {
+  presentationId: string;
+  kind?: "qualifs" | "finale" | "synthesis"; // a presentation of the qualifiers or of the finale, or a synthesis
+  src?: string;
+  title: string;
+}) {
+  const synthesis = kind === "synthesis";
   return (
     <PdfButton
-      load={async () => src ?? (await getPresentationUrl(presentationId)).url}
+      load={async () => src ?? (await (kind === "qualifs" ? getPresentationUrl(presentationId) : getFinaleFileUrl(kind, presentationId))).url}
       title={title}
-      label="Voir la présentation (PDF)"
+      label={synthesis ? "Voir la synthèse (PDF)" : "Voir la présentation (PDF)"}
       variant="rose"
-      notFound="Présentation introuvable."
+      notFound={synthesis ? "Synthèse introuvable." : "Présentation introuvable."}
     />
   );
 }

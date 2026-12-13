@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
-# Imports the eligible teams from a main-site dump into the jury platform.
+# Imports a main-site dump into the jury platform.
 #
 #   scripts/import-dump.sh path/to/dump.sql     # plain pg_dump output
 #   scripts/import-dump.sh path/to/dump.dump    # pg_dump -Fc
-#   … --reports final|intermediate             # force one report type; by
+#
+# By default, the finale: the reports, presentations and syntheses of the
+# teams whose status is FINALIST (backend/scripts/import-teams.ts). The
+# qualifiers' import, refused once the finale has started:
+#
+#   … --qualifs                                 # teams, reports, presentations
+#   … --qualifs --reports final|intermediate    # force one report type; by
 #                                               # default each team × problem
 #                                               # gets its final report, else
 #                                               # its intermediate one
@@ -15,15 +21,23 @@
 # presentation keys).
 set -euo pipefail
 
-DUMP="${1:?usage: scripts/import-dump.sh <dump.sql|dump.dump> [--reports auto|final|intermediate]}"
+DUMP="${1:?usage: scripts/import-dump.sh <dump.sql|dump.dump> [--qualifs [--reports auto|final|intermediate]]}"
+IMPORT_SCOPE=NATIONAL
 REPORT_MODE=AUTO
-if [[ "${2:-}" == "--reports" ]]; then
-  case "${3:-}" in
-    auto) REPORT_MODE=AUTO ;;
-    final) REPORT_MODE=FINAL ;;
-    intermediate) REPORT_MODE=INTERMEDIATE ;;
-    *) echo "--reports expects auto, final or intermediate" >&2; exit 1 ;;
-  esac
+if [[ "${2:-}" == "--qualifs" ]]; then
+  IMPORT_SCOPE=QUALIFS
+  if [[ "${3:-}" == "--reports" ]]; then
+    case "${4:-}" in
+      auto) REPORT_MODE=AUTO ;;
+      final) REPORT_MODE=FINAL ;;
+      intermediate) REPORT_MODE=INTERMEDIATE ;;
+      *) echo "--reports expects auto, final or intermediate" >&2; exit 1 ;;
+    esac
+  elif [[ -n "${3:-}" ]]; then
+    echo "Unknown option: $3 (after --qualifs, only --reports)" >&2; exit 1
+  fi
+elif [[ -n "${2:-}" ]]; then
+  echo "Unknown option: $2 (the finale is imported by default; --qualifs for the qualifiers)" >&2; exit 1
 fi
 [[ -f "$DUMP" ]] || { echo "No such file: $DUMP" >&2; exit 1; }
 DUMP="$(cd "$(dirname "$DUMP")" && pwd)/$(basename "$DUMP")"
@@ -55,5 +69,5 @@ case "$DUMP" in
   *)      cat "$DUMP" | pg psql -q -v ON_ERROR_STOP=1 -d "$SRC_DB" > /dev/null ;;
 esac
 
-echo "Importing teams…"
-(cd backend && REPORT_MODE=$REPORT_MODE npm run --silent import:teams)
+echo "Importing ($( [[ $IMPORT_SCOPE == NATIONAL ]] && echo "finale" || echo "qualifiers"))…"
+(cd backend && IMPORT_SCOPE=$IMPORT_SCOPE REPORT_MODE=$REPORT_MODE npm run --silent import:teams)

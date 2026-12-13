@@ -4,8 +4,9 @@
 # around. The database is dumped read-only to a private temporary file,
 # handed to import-dump.sh, and the file is deleted (it holds personal data).
 #
-#   scripts/import-from-mainsite.sh                   # final report, else intermediate
-#   scripts/import-from-mainsite.sh --reports final   # competition day
+#   scripts/import-from-mainsite.sh                             # the finale's files (FINALIST teams)
+#   scripts/import-from-mainsite.sh --qualifs                    # qualifiers: final report, else intermediate
+#   scripts/import-from-mainsite.sh --qualifs --reports final    # qualifiers, competition day
 #
 # SOURCE_CONTAINER overrides the main site's database container (mtym_db).
 set -euo pipefail

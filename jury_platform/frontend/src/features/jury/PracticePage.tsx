@@ -27,6 +27,8 @@ const team = (id: string, quadrigram: string, name: string, reports: Team["repor
   centerDayId: DAY.id,
   reports,
   presentations,
+  finalePresentations: [],
+  finaleSyntheses: [],
   problemRanking: [],
 });
 

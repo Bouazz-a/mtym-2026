@@ -64,6 +64,8 @@ export interface Team {
   centerDayId: string | null;
   reports: { id: string; problemNumber: number }[]; // FINAL reports submitted
   presentations: { id: string; problemNumber: number }[]; // what it shows when it defends that problem
+  finalePresentations: { id: string; problemNumber: number }[]; // the same, at the finale
+  finaleSyntheses: { id: string; problemNumber: number }[]; // what it fills as the opponent on that problem, at the finale
   problemRanking: number[]; // the problems it wants to defend, favorite first; empty = none given
 }
 

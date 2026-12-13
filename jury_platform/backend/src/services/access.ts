@@ -62,14 +62,31 @@ export async function juryCanAccessReport(
   return judged + assigned > 0;
 }
 
-// A juror may open a team's presentation of a problem when their duo judges
-// the passage where the team defends it: it's what the team shows there.
+// A juror may open a team's file of a problem when their duo judges the
+// passage where the team plays that role on it, in that phase: the
+// presentation (defender) at the qualifiers or the finale, the synthesis
+// (opponent) at the finale. A finale passage never opens a qualifier file.
 export async function juryCanAccessPresentation(
   accountId: string,
   teamId: string,
   problemNumber: number,
 ): Promise<boolean> {
-  return (await db.passage.count({ where: { defenderTeamId: teamId, problemNumber, ...passagesJudgedBy(accountId) } })) > 0;
+  return juryJudgesRole(accountId, { defenderTeamId: teamId }, problemNumber, false);
+}
+
+export async function juryCanAccessFinaleFile(
+  accountId: string,
+  file: { teamId: string; problemNumber: number },
+  role: "defender" | "opponent",
+): Promise<boolean> {
+  const team = role === "defender" ? { defenderTeamId: file.teamId } : { opponentTeamId: file.teamId };
+  return juryJudgesRole(accountId, team, file.problemNumber, true);
+}
+
+async function juryJudgesRole(accountId: string, team: Prisma.PassageWhereInput, problemNumber: number, finale: boolean) {
+  const atFinale: Prisma.PassageWhereInput = { pool: { centerDay: { center: "finale" } } };
+  const phase = finale ? atFinale : { NOT: atFinale }; // a qualifier pool may have no day
+  return (await db.passage.count({ where: { ...team, problemNumber, ...passagesJudgedBy(accountId), ...phase } })) > 0;
 }
 
 // Once a passage of the day is graded (an oral, or the defender's report by

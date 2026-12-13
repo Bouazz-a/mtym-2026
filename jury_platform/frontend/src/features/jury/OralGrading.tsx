@@ -10,7 +10,8 @@ import { TeamHeader } from "./TeamHeader";
 import type { PassageData } from "./passageContext";
 
 // Oral tab of a passage: one grid per graded role (the observer isn't graded).
-// The defender's also opens the presentation it shows.
+// The defender's also opens the presentation it shows, and at the finale the
+// opponent's the synthesis it filled.
 
 const GRADED_ROLES = ["defender", "opponent", "reporter"] as const;
 
@@ -24,6 +25,7 @@ export function OralGrading({ passage, teamById, criteria, refresh, practice = f
     queryFn: () => getOralEvaluations({ passageId: passage.id, mine: true }),
     enabled: !practice,
   });
+  const finale = passage.pool.centerDay?.center === "finale";
   if (oralQ.isLoading) return <PageLoading variant="section" />;
   if (oralQ.isError) return <LoadError onRetry={() => oralQ.refetch()} />;
 
@@ -46,7 +48,8 @@ export function OralGrading({ passage, teamById, criteria, refresh, practice = f
               await refresh();
             }}
           >
-            {role === "defender" && <DefensePresentation team={team} problemNumber={passage.problemNumber} practice={practice} />}
+            {role === "defender" && <PassageFile team={team} problemNumber={passage.problemNumber} kind={finale ? "finale" : "qualifs"} practice={practice} />}
+            {role === "opponent" && finale && <PassageFile team={team} problemNumber={passage.problemNumber} kind="synthesis" practice={practice} />}
           </GradingCard>
         );
       })}
@@ -54,23 +57,32 @@ export function OralGrading({ passage, teamById, criteria, refresh, practice = f
   );
 }
 
-// The presentation the defender filed on the main site for the problem it
-// defends here, when it filed one.
-function DefensePresentation({ team, problemNumber, practice }: { team: Team | undefined; problemNumber: number; practice: boolean }) {
-  const presentation = team?.presentations.find((p) => p.problemNumber === problemNumber);
-  if (!team || !presentation) {
+// The file a team filed on the main site for the problem of this passage,
+// when it filed one: the defender's presentation, or at the finale the
+// opponent's synthesis
+function PassageFile({ team, problemNumber, kind, practice }: {
+  team: Team | undefined;
+  problemNumber: number;
+  kind: "qualifs" | "finale" | "synthesis";
+  practice: boolean;
+}) {
+  const files = kind === "qualifs" ? team?.presentations : kind === "finale" ? team?.finalePresentations : team?.finaleSyntheses;
+  const file = files?.find((p) => p.problemNumber === problemNumber);
+  const what = kind === "synthesis" ? "synthèse" : "présentation";
+  if (!team || !file) {
     return (
       <p className="font-open text-sm italic" style={{ color: "var(--ink-faint)" }}>
-        Aucune présentation déposée pour ce problème.
+        Aucune {what} déposée pour ce problème.
       </p>
     );
   }
   return (
-    <div data-tour="presentation" className="w-fit">
+    <div data-tour={kind === "synthesis" ? undefined : "presentation"} className="w-fit">
       <PresentationViewer
-        presentationId={presentation.id}
+        presentationId={file.id}
+        kind={kind}
         src={practice ? SAMPLE_PRESENTATION : undefined}
-        title={`${team.quadrigram}, présentation du problème ${problemNumber}`}
+        title={`${team.quadrigram}, ${what} du problème ${problemNumber}`}
       />
     </div>
   );
