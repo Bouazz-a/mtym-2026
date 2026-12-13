@@ -102,7 +102,8 @@ router.post("/draw", asyncRoute(async (req, res) => {
 router.delete("/draw", asyncRoute(async (req, res) => {
   await db.$transaction(async (tx) => {
     await lockFinaleDraw(tx);
-    if ((await tx.oralEvaluation.count({ where: { passage: { pool: { centerDay: { center: "finale" } } } } })) > 0) {
+    const orals = await tx.oralEvaluation.count({ where: { passage: { pool: { centerDay: { center: "finale" } } } } });
+    if (orals + (await tx.finaleReportEvaluation.count()) > 0) {
       throw new ConflictError("Des passages de la finale sont déjà notés : le tirage ne peut plus être effacé");
     }
     const opened = await tx.finaleCard.count({ where: { NOT: { teamId: null } } });

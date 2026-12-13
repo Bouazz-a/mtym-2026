@@ -49,30 +49,31 @@ export async function gradedPassageIds(passageIds: string[]): Promise<Set<string
     select: { id: true, defenderTeamId: true, problemNumber: true, pool: { select: { centerDay: { select: { center: true } } } } },
   });
   const passages = found.map(({ pool, ...p }) => ({ ...p, finale: pool.centerDay?.center === "finale" }));
-  const [orals, reports] = await Promise.all([
+  const defenders = { teamId: { in: passages.map((p) => p.defenderTeamId) } };
+  const [orals, reports, finaleReports] = await Promise.all([
     db.oralEvaluation.findMany({ where: { passageId: { in: passageIds } }, select: { passageId: true } }),
-    db.reportEvaluation.findMany({
-      where: { teamId: { in: passages.map((p) => p.defenderTeamId) } },
-      select: { juryId: true, teamId: true, problemNumber: true },
-    }),
+    db.reportEvaluation.findMany({ where: defenders, select: { juryId: true, teamId: true, problemNumber: true } }),
+    // At the finale only the passage's duo can grade it: no handed-out report to set aside
+    db.finaleReportEvaluation.findMany({ where: defenders, select: { teamId: true, problemNumber: true } }),
   ]);
-  const reported = new Set((await duoReportGrades(reports)).map((r) => `${r.teamId}:${r.problemNumber}`));
-  return gradedAmong(passages, orals.map((o) => o.passageId), reported);
+  const key = (r: { teamId: string; problemNumber: number }) => `${r.teamId}:${r.problemNumber}`;
+  const reported = new Set((await duoReportGrades(reports)).map(key));
+  return gradedAmong(passages, orals.map((o) => o.passageId), reported, new Set(finaleReports.map(key)));
 }
 
-// Graded: an oral note on the passage, or (qualifiers only) the defended
-// report graded by the duo. Every report grade is a qualifier one for now: a
-// finalist defending at the finale a problem it defended at the qualifiers
-// must not freeze its finale passage. shortcut: finale report grades (part 2)
-// will need a phase here.
+// Graded: an oral note on the passage, or the defended report graded in the
+// passage's own phase. A finalist defending at the finale a problem it
+// defended at the qualifiers must not freeze its finale passage with its
+// qualifier grade, nor the other way round.
 export function gradedAmong(
   passages: { id: string; defenderTeamId: string; problemNumber: number; finale: boolean }[],
   oralPassageIds: string[],
-  reported: Set<string>, // "teamId:problem", graded by the duo
+  reported: Set<string>, // "teamId:problem", qualifier report graded by the duo
+  finaleReported: Set<string>, // "teamId:problem", finale report graded
 ): Set<string> {
   return new Set([
     ...oralPassageIds,
-    ...passages.filter((p) => !p.finale && reported.has(`${p.defenderTeamId}:${p.problemNumber}`)).map((p) => p.id),
+    ...passages.filter((p) => (p.finale ? finaleReported : reported).has(`${p.defenderTeamId}:${p.problemNumber}`)).map((p) => p.id),
   ]);
 }
 
@@ -89,20 +90,20 @@ export async function isDuoGraded(duoId: string): Promise<boolean> {
     include: { passages: { select: { defenderTeamId: true, problemNumber: true } }, members: { select: { accountId: true } }, centerDay: { select: { center: true } } },
   });
   if (!duo) return false;
-  const [oral, reports] = await Promise.all([
+  const graded = {
+    juryId: { in: duo.members.map((m) => m.accountId) },
+    OR: duo.passages.map((p) => ({ teamId: p.defenderTeamId, problemNumber: p.problemNumber })),
+  };
+  const finale = duo.centerDay.center === "finale";
+  const [oral, reports, finaleReports] = await Promise.all([
     db.oralEvaluation.count({ where: { passage: { duoId } } }),
-    // Report grades are the qualifiers' (see gradedAmong)
-    duo.passages.length === 0 || duo.centerDay.center === "finale"
+    // Report grades of the duo's own phase (see gradedAmong)
+    duo.passages.length === 0 || finale
       ? []
-      : db.reportEvaluation.findMany({
-        where: {
-          juryId: { in: duo.members.map((m) => m.accountId) },
-          OR: duo.passages.map((p) => ({ teamId: p.defenderTeamId, problemNumber: p.problemNumber })),
-        },
-        select: { juryId: true, teamId: true, problemNumber: true },
-      }),
+      : db.reportEvaluation.findMany({ where: graded, select: { juryId: true, teamId: true, problemNumber: true } }),
+    duo.passages.length === 0 || !finale ? 0 : db.finaleReportEvaluation.count({ where: graded }),
   ]);
-  return oral > 0 || (await duoReportGrades(reports)).length > 0;
+  return oral > 0 || finaleReports > 0 || (await duoReportGrades(reports)).length > 0;
 }
 
 // Scheduling hints for a duo's passages — never blocking:

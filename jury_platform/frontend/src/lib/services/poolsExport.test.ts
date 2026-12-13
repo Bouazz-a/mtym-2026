@@ -27,6 +27,7 @@ const team = (id: string, quadrigram: string, dayId: string): Team => ({
   centerDayId: dayId,
   reports: [],
   presentations: [],
+  finaleReports: [],
   finalePresentations: [],
   finaleSyntheses: [],
   problemRanking: [],

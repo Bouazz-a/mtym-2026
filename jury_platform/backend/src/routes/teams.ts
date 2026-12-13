@@ -23,6 +23,10 @@ const teamInclude = {
     select: { id: true, problemNumber: true },
     orderBy: { problemNumber: "asc" },
   },
+  finaleReports: {
+    select: { id: true, problemNumber: true },
+    orderBy: { problemNumber: "asc" },
+  },
   finalePresentations: {
     select: { id: true, problemNumber: true },
     orderBy: { problemNumber: "asc" },

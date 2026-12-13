@@ -25,10 +25,10 @@ import { errorMessage } from "@/lib/services/errors";
 
 const REPORT_URL_FRESH_MS = 8 * 60 * 1000;
 
-function useReportUrl(reportId: string | null, src?: string) {
+function useReportUrl(reportId: string | null, src?: string, finale = false) {
   return useQuery({
     queryKey: ["report-url", reportId],
-    queryFn: () => getReportUrl(reportId!),
+    queryFn: () => (finale ? getFinaleFileUrl("report", reportId!) : getReportUrl(reportId!)),
     enabled: !src && reportId !== null,
     staleTime: REPORT_URL_FRESH_MS,
     retry: false,
@@ -37,8 +37,8 @@ function useReportUrl(reportId: string | null, src?: string) {
 
 const openInTab = (url: string | null) => url && window.open(url, "_blank", "noopener");
 
-export function ReportPanel({ reportId, src, title }: { reportId: string; src?: string; title: string }) {
-  const query = useReportUrl(reportId, src);
+export function ReportPanel({ reportId, finale = false, src, title }: { reportId: string; finale?: boolean; src?: string; title: string }) {
+  const query = useReportUrl(reportId, src, finale);
   const url = src ?? query.data?.url ?? null;
 
   return (

@@ -66,6 +66,7 @@ model Account {
   duoSeats          DuoMember[]
   reportAssignments ReportAssignment[]
   reportEvaluations ReportEvaluation[]
+  finaleReportEvaluations FinaleReportEvaluation[]
   oralEvaluations   OralEvaluation[]
   auditEntries      AuditLog[]
   resetTokens       PasswordResetToken[]
@@ -131,6 +132,7 @@ model Team {
   reported          Passage[]          @relation("PassageReporter")
   observed          Passage[]          @relation("PassageExtra")
   reportEvaluations ReportEvaluation[]
+  finaleReportEvaluations FinaleReportEvaluation[]
   contacts          TeamContact[]
   mailings          TeamMailing[]
 }
@@ -364,6 +366,36 @@ model ReportGrade {
   remark             String?
 
   evaluation ReportEvaluation @relation(fields: [reportEvaluationId], references: [id], onDelete: Cascade)
+
+  @@unique([reportEvaluationId, criterionId])
+}
+
+// A juror's grade of a finale report (part B), on its problem's finale grid:
+// the duo of the passage where the team defends it grades it. Apart from the
+// qualifiers' (ReportEvaluation), which stay an archive: a juror may grade
+// the same team and problem at both.
+model FinaleReportEvaluation {
+  id            String  @id @default(uuid())
+  juryId        String
+  teamId        String
+  problemNumber Int
+  globalRemark  String?
+
+  jury   Account            @relation(fields: [juryId], references: [id])
+  team   Team               @relation(fields: [teamId], references: [id])
+  grades FinaleReportGrade[]
+
+  @@unique([juryId, teamId, problemNumber])
+}
+
+model FinaleReportGrade {
+  id                 String  @id @default(uuid())
+  reportEvaluationId String
+  criterionId        String
+  score              Float
+  remark             String?
+
+  evaluation FinaleReportEvaluation @relation(fields: [reportEvaluationId], references: [id], onDelete: Cascade)
 
   @@unique([reportEvaluationId, criterionId])
 }

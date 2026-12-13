@@ -4,7 +4,7 @@ import { PageLoading } from "@/features/shared/primitives";
 import { ReportPanel, ReportViewer } from "@/features/shared/ReportViewer";
 import { useMediaQuery } from "@/features/shared/useMediaQuery";
 import { LoadError } from "@/features/shared/widgets";
-import { getReportEvaluations, saveReportEvaluation } from "@/lib/repositories/evaluationRepository";
+import { getFinaleReportEvaluations, getReportEvaluations, saveFinaleReportEvaluation, saveReportEvaluation } from "@/lib/repositories/evaluationRepository";
 import { reportCriteria } from "@/lib/services/gradingService";
 import type { Criterion, ReportEvaluation, Team } from "@/types";
 import { GradingCard } from "./GradingCard";
@@ -12,7 +12,8 @@ import { TeamHeader } from "./TeamHeader";
 import type { PassageData } from "./passageContext";
 
 // Written-report tab of a passage: the defender's report for the problem it
-// defends.
+// defends. At the finale, its part B report, on the finale grid, graded
+// apart from the qualifiers'.
 
 // In practice, the report is a bundled sample PDF.
 const SAMPLE_REPORT = "/rapport-exemple.pdf";
@@ -21,10 +22,11 @@ const SAMPLE_REPORT = "/rapport-exemple.pdf";
 const SIDE_BY_SIDE = "(min-width: 1280px)";
 
 export function ReportGrading({ passage, teamById, criteria, refresh, practice = false }: PassageData) {
+  const finale = passage.pool.centerDay?.center === "finale";
   const reportQ = useQuery({
     // The juror's own grades, even for an admin who also judges ("mine")
-    queryKey: ["report-evaluations", "mine", passage.defenderTeamId],
-    queryFn: () => getReportEvaluations({ teamId: passage.defenderTeamId, mine: true }),
+    queryKey: [finale ? "finale-report-evaluations" : "report-evaluations", "mine", passage.defenderTeamId],
+    queryFn: () => (finale ? getFinaleReportEvaluations : getReportEvaluations)({ teamId: passage.defenderTeamId, mine: true }),
     enabled: !practice,
   });
   if (reportQ.isLoading) return <PageLoading variant="section" />;
@@ -38,6 +40,7 @@ export function ReportGrading({ passage, teamById, criteria, refresh, practice =
       criteria={criteria}
       header={<TeamHeader role="defender" team={defender} />}
       saved={(reportQ.data ?? []).find((e) => e.problemNumber === passage.problemNumber)}
+      finale={finale}
       practice={practice}
       onSaved={refresh}
     />
@@ -54,6 +57,7 @@ export function ReportWorkspace({
   criteria,
   header,
   saved,
+  finale = false,
   practice = false,
   onSaved,
 }: {
@@ -62,11 +66,12 @@ export function ReportWorkspace({
   criteria: Criterion[];
   header: ReactNode;
   saved: ReportEvaluation | undefined; // the juror's own evaluation, if any
+  finale?: boolean; // a finale report (part B), saved apart
   practice?: boolean; // the guide's practice passage: a sample PDF, nothing sent
   onSaved: () => Promise<unknown>; // refetch evaluations after a save
 }) {
   const sideBySide = useMediaQuery(SIDE_BY_SIDE);
-  const report = team?.reports.find((r) => r.problemNumber === problemNumber);
+  const report = (finale ? team?.finaleReports : team?.reports)?.find((r) => r.problemNumber === problemNumber);
   const title = `${team ? `${team.quadrigram}, rapport` : "Rapport"} du problème ${problemNumber}`;
   const beside = sideBySide && report;
 
@@ -83,16 +88,16 @@ export function ReportWorkspace({
         disabled={!report}
         disabledHint="Aucun rapport déposé pour ce problème : rien à noter pour l'instant."
         practice={practice}
-        draftKey={team && `report:${team.id}:${problemNumber}`}
+        draftKey={team && `${finale ? "finale-report" : "report"}:${team.id}:${problemNumber}`}
         onSave={async (input) => {
           if (practice || !team) return;
-          await saveReportEvaluation({ teamId: team.id, problemNumber, ...input });
+          await (finale ? saveFinaleReportEvaluation : saveReportEvaluation)({ teamId: team.id, problemNumber, ...input });
           await onSaved();
         }}
       >
         {report && !beside && (
           <div data-tour="report-viewer" className="inline-block">
-            <ReportViewer reportId={report.id} src={practice ? SAMPLE_REPORT : undefined} title={title} />
+            <ReportViewer reportId={report.id} finale={finale} src={practice ? SAMPLE_REPORT : undefined} title={title} />
           </div>
         )}
       </GradingCard>
@@ -101,7 +106,7 @@ export function ReportWorkspace({
         // Sticky under the top bar: the report stays in view while the grid
         // is scrolled through.
         <div data-tour="report-viewer" className="sticky" style={{ top: "5rem" }}>
-          <ReportPanel reportId={report.id} src={practice ? SAMPLE_REPORT : undefined} title={title} />
+          <ReportPanel reportId={report.id} finale={finale} src={practice ? SAMPLE_REPORT : undefined} title={title} />
         </div>
       )}
     </div>

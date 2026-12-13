@@ -9,7 +9,7 @@ import { EmptyState, LoadError, RoleLine, StatCard, StatStrip, type Stat } from 
 import { queryState } from "@/features/shared/queryState";
 import { useMediaQuery } from "@/features/shared/useMediaQuery";
 import { useSession } from "@/features/shared/SessionContext";
-import { getOralEvaluations, getReportEvaluations } from "@/lib/repositories/evaluationRepository";
+import { getFinaleReportEvaluations, getOralEvaluations, getReportEvaluations } from "@/lib/repositories/evaluationRepository";
 import { getPools } from "@/lib/repositories/poolRepository";
 import { getTeams } from "@/lib/repositories/teamRepository";
 import type { PassageDetails, PoolDetails } from "@/types";
@@ -38,7 +38,8 @@ export function JuryDashboard() {
   // The juror's own grades, even for an admin who also judges ("mine")
   const oralQ = useQuery({ queryKey: ["oral-evaluations", "mine"], queryFn: () => getOralEvaluations({ mine: true }) });
   const reportQ = useQuery({ queryKey: ["report-evaluations", "mine"], queryFn: () => getReportEvaluations({ mine: true }) });
-  const loading = poolsQ.isLoading || teamsQ.isLoading || oralQ.isLoading || reportQ.isLoading;
+  const finaleReportQ = useQuery({ queryKey: ["finale-report-evaluations", "mine"], queryFn: () => getFinaleReportEvaluations({ mine: true }) });
+  const loading = poolsQ.isLoading || teamsQ.isLoading || oralQ.isLoading || reportQ.isLoading || finaleReportQ.isLoading;
   // On a phone the three figures share one compact card: the planning,
   // which is what the page is opened for, stays on the first screen
   const roomy = useMediaQuery("(min-width: 640px)");
@@ -46,7 +47,7 @@ export function JuryDashboard() {
   useJuryGuide("planning", !loading && guideWanted, user?.id);
 
   if (loading) return <PageLoading />;
-  const load = queryState(poolsQ, teamsQ, oralQ, reportQ);
+  const load = queryState(poolsQ, teamsQ, oralQ, reportQ, finaleReportQ);
   if (load.failed) return <LoadError onRetry={load.retry} />;
 
   const teamById = new Map((teamsQ.data ?? []).map((t) => [t.id, t]));
@@ -55,8 +56,10 @@ export function JuryDashboard() {
   );
 
   const oralDone = (p: PassageDetails) => (oralQ.data ?? []).filter((e) => e.passageId === p.id).length;
-  const reportDone = (p: PassageDetails) =>
-    (reportQ.data ?? []).some((e) => e.teamId === p.defenderTeamId && e.problemNumber === p.problemNumber);
+  // A finale passage's report is graded apart from the qualifiers'
+  const reportDone = (p: MyPassage) =>
+    ((p.pool.centerDay?.center === "finale" ? finaleReportQ : reportQ).data ?? [])
+      .some((e) => e.teamId === p.defenderTeamId && e.problemNumber === p.problemNumber);
 
   // The juror's days, in date order; by default the first one not past yet
   const days = [...new Map(mine.filter((p) => p.pool.centerDay).map((p) => [p.pool.centerDay!.id, p.pool.centerDay!])).values()]

@@ -37,6 +37,21 @@ export function saveReportEvaluation(input: {
   return apiFetch<ReportEvaluation>("/report-evaluations", { method: "POST", body: input });
 }
 
+// The finale's written reports (part B): the same, kept apart from the
+// qualifiers' (same shape)
+export function getFinaleReportEvaluations(opts: { teamId?: string; mine?: boolean } = {}): Promise<ReportEvaluation[]> {
+  return apiFetch<ReportEvaluation[]>("/finale-report-evaluations", { params: { teamId: opts.teamId, mine: mineParam(opts.mine) } });
+}
+
+export function saveFinaleReportEvaluation(input: {
+  teamId: string;
+  problemNumber: number;
+  globalRemark?: string;
+  grades: GradeInput[];
+}): Promise<ReportEvaluation> {
+  return apiFetch<ReportEvaluation>("/finale-report-evaluations", { method: "POST", body: input });
+}
+
 // ─── Admins: a juror's note, corrected or removed ─────────────────────
 // The whole grid is sent again; the change goes to the journal.
 

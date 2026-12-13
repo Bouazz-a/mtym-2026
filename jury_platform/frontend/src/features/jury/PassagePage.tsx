@@ -36,7 +36,13 @@ export function PassagePage() {
   const queryClient = useQueryClient();
   const passageQ = useQuery({ queryKey: ["passage", passageId], queryFn: () => getPassage(passageId), retry: false });
   const teamsQ = useQuery({ queryKey: ["teams"], queryFn: () => getTeams() });
-  const criteriaQ = useQuery({ queryKey: ["criteria"], queryFn: () => getCriteria() });
+  // The grids of the passage's event: the finale has its own
+  const finale = passageQ.data?.pool.centerDay?.center === "finale";
+  const criteriaQ = useQuery({
+    queryKey: finale ? ["criteria", "finale"] : ["criteria"],
+    queryFn: () => getCriteria(finale ? "finale" : "qualifs"),
+    enabled: passageQ.isSuccess,
+  });
 
   // Not found or not the duo's: the passage isn't there for this juror.
   // Any other failure (network, server) can be retried.
@@ -44,7 +50,7 @@ export function PassagePage() {
     return <EmptyState icon={SearchIcon} title="Passage introuvable" sub="Ce passage n'est pas jugé par votre duo." action={<BackLink />} />;
   }
   const load = queryState(passageQ, teamsQ, criteriaQ);
-  if (load.loading) return <PageLoading />;
+  if (load.loading || (passageQ.isSuccess && criteriaQ.isPending)) return <PageLoading />;
   if (load.failed) return <LoadError onRetry={load.retry} />;
 
   const passage = passageQ.data!;
@@ -56,6 +62,7 @@ export function PassagePage() {
     refresh: () => Promise.all([
       queryClient.invalidateQueries({ queryKey: ["oral-evaluations"] }),
       queryClient.invalidateQueries({ queryKey: ["report-evaluations"] }),
+      queryClient.invalidateQueries({ queryKey: ["finale-report-evaluations"] }),
     ]),
   };
   return <PassageView data={data} coJurors={coJurors.map((j) => `${j.firstName} ${j.lastName}`).join(", ")} />;
