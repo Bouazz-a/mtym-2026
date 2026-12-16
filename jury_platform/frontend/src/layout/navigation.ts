@@ -69,7 +69,6 @@ export const NAV: Record<Role, NavEntry[]> = {
   ],
   jury: [
     { to: "/", label: "Mon planning" },
-    { to: "/mes-rapports", label: "Mes rapports" },
   ],
 };
 
@@ -85,7 +84,6 @@ const JURY_MENU: NavMenu = {
     {
       items: [
         { to: "/mon-planning", label: "Mon planning", description: "Les passages que votre duo juge" },
-        { to: "/mes-rapports", label: "Mes rapports", description: "Les rapports qu'on vous a confiés" },
         { to: "/entrainement", label: "Passage d'entraînement", description: "Essayer la grille sans rien enregistrer" },
       ],
     },

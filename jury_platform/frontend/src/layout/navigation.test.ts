@@ -34,7 +34,11 @@ describe("navFor", () => {
     expect(navPages(outside).find((p) => p.to === "/tournoi")?.label).toBe("Tirage des deux tours");
   });
 
-  it("leaves the jurors' menu alone", () => {
-    expect(navFor(user("jury"), true)).toEqual(NAV.jury);
+  it.each([false, true])("omits personal reports from both jury menus (finale started: %s)", (started) => {
+    const jury = navPages(navFor(user("jury"), started)).map((page) => page.to);
+    const adminJuror = navPages(navFor(user("admin", true), started)).map((page) => page.to);
+    expect(jury).toContain("/");
+    expect(adminJuror).toEqual(expect.arrayContaining(["/mon-planning", "/entrainement", "/rapports"]));
+    expect([...jury, ...adminJuror]).not.toContain("/mes-rapports");
   });
 });

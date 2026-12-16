@@ -24,8 +24,6 @@ const pages = {
   PassagePage: () => import("@/features/jury/PassagePage"),
   ConvocationsPage: () => import("@/features/admin/ConvocationsPage"),
   ReportAssignmentPage: () => import("@/features/admin/ReportAssignmentPage"),
-  MyReportsPage: () => import("@/features/jury/MyReportsPage"),
-  AssignedReportPage: () => import("@/features/jury/AssignedReportPage"),
   ResetPasswordPage: () => import("@/features/shared/ResetPasswordPage"),
   FinaleDrawPage: () => import("@/features/admin/FinaleDrawPage"),
   FinaleDashboard: () => import("@/features/admin/FinaleDashboard"),
@@ -46,8 +44,6 @@ const PracticePage = lazy(() => pages.PracticePage().then((m) => ({ default: m.P
 const PassagePage = lazy(() => pages.PassagePage().then((m) => ({ default: m.PassagePage })));
 const ConvocationsPage = lazy(() => pages.ConvocationsPage().then((m) => ({ default: m.ConvocationsPage })));
 const ReportAssignmentPage = lazy(() => pages.ReportAssignmentPage().then((m) => ({ default: m.ReportAssignmentPage })));
-const MyReportsPage = lazy(() => pages.MyReportsPage().then((m) => ({ default: m.MyReportsPage })));
-const AssignedReportPage = lazy(() => pages.AssignedReportPage().then((m) => ({ default: m.AssignedReportPage })));
 const FinaleDashboard = lazy(() => pages.FinaleDashboard().then((m) => ({ default: m.FinaleDashboard })));
 const FinaleDrawPage = lazy(() => pages.FinaleDrawPage().then((m) => ({ default: m.FinaleDrawPage })));
 const CeremonyPage = lazy(() => pages.CeremonyPage().then((m) => ({ default: m.CeremonyPage })));
@@ -57,7 +53,7 @@ const ResetPasswordPage = lazy(() => pages.ResetPasswordPage().then((m) => ({ de
 // the browser is idle): moving to a page then never waits for a download.
 // A juror only ever gets the juror pages.
 const ADMIN_PAGES = [pages.FinaleDashboard, pages.FinaleDrawPage, pages.CeremonyPage, pages.AdminDashboard, pages.TournamentPage, pages.JuryPage, pages.AccountsPage, pages.ResultsPage, pages.FinaleResults, pages.JournalPage, pages.CriteriaPage, pages.EvaluationsPage, pages.ConvocationsPage, pages.ReportAssignmentPage];
-const JUROR_PAGES = [pages.NotFoundPage, pages.JuryDashboard, pages.PracticePage, pages.PassagePage, pages.MyReportsPage, pages.AssignedReportPage];
+const JUROR_PAGES = [pages.NotFoundPage, pages.JuryDashboard, pages.PracticePage, pages.PassagePage];
 
 function usePreloadPages(role: "admin" | "jury" | undefined) {
   useEffect(() => {
@@ -116,8 +112,6 @@ export default function App() {
                   <Route path="mon-planning" element={<JuryDashboard />} />
                   <Route path="passages/:passageId" element={<PassagePage />} />
                   <Route path="entrainement" element={<PracticePage />} />
-                  <Route path="mes-rapports" element={<MyReportsPage />} />
-                  <Route path="mes-rapports/:reportId" element={<AssignedReportPage />} />
                 </Route>
                 <Route path="*" element={<NotFoundPage />} />
               </Route>
