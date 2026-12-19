@@ -15,7 +15,9 @@ import { inPhase } from "@/lib/services/phase";
 import { defendedTwice } from "@/lib/services/finaleConflicts";
 import type { CenterDay, Team } from "@/types";
 import { formatDay } from "@/utils/labels";
+import { ExportButton } from "./ExportButton";
 import { PoolCard } from "./PoolsEditor";
+import { useExport } from "./useExport";
 import { useAction, TOURNAMENT_QUERIES } from "./useAction";
 
 // The finale's « Tournoi » page: its two days (round 1, then round 2), the
@@ -34,6 +36,7 @@ export function FinaleDrawPage() {
   const [confirmClear, setConfirmClear] = useState(false);
   const [confirmReopen, setConfirmReopen] = useState(false);
   const { run, busy, error } = useAction([...TOURNAMENT_QUERIES, ["finale-ceremony"], ["finalists"], ["criteria"], ["final-weights"]]);
+  const exporter = useExport(async () => (await import("@/lib/services/finaleExport")).exportFinaleXlsx());
 
   if ([daysQ, poolsQ, teamsQ, ceremonyQ].some((q) => q.isLoading)) return <PageLoading />;
   const load = queryState(daysQ, poolsQ, teamsQ, ceremonyQ);
@@ -91,7 +94,10 @@ export function FinaleDrawPage() {
         {drawn ? (
           <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <Segmented options={days.map((day, i) => ({ value: i, label: `Tour ${i + 1}, ${formatDay(day.date)}` }))} value={round} onChange={setRound} />
-            <Btn variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmClear(true)}>Effacer le tirage</Btn>
+            <div className="flex flex-wrap items-center gap-3">
+              <ExportButton {...exporter} />
+              <Btn variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmClear(true)}>Effacer le tirage</Btn>
+            </div>
           </div>
         ) : (
           <SectionHeading
@@ -111,6 +117,7 @@ export function FinaleDrawPage() {
           />
         )}
         {error && <Alert>{error}</Alert>}
+        {exporter.error && <Alert>{exporter.error}</Alert>}
         {twice.teamIds.length > 0 && (
           <Alert title="Problème défendu deux fois">
             {twice.teamIds.map((id) => teamById.get(id)?.quadrigram ?? "?").join(", ")} {twice.teamIds.length > 1 ? "défendent" : "défend"} le même problème aux deux tours, ce qui est interdit. Les passages concernés sont surlignés.

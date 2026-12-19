@@ -24,9 +24,7 @@ export function FinaleResults() {
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   const ranked = [...rows].sort((a, b) => (a.ranks.final ?? Infinity) - (b.ranks.final ?? Infinity)
     || (teamById.get(a.teamId)?.quadrigram ?? "").localeCompare(teamById.get(b.teamId)?.quadrigram ?? ""));
-  const exporter = useExport(async () => (await import("@/lib/services/finaleExport")).exportFinaleRanking(
-    ranked.map((standing) => ({ standing, quadrigram: teamById.get(standing.teamId)?.quadrigram ?? "?", name: teamById.get(standing.teamId)?.name ?? "" })),
-  ));
+  const exporter = useExport(async () => (await import("@/lib/services/finaleExport")).exportFinaleXlsx());
 
   const load = queryState(...queries);
   if (load.loading) return <PageLoading />;

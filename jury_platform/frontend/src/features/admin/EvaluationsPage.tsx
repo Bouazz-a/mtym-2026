@@ -66,7 +66,9 @@ export function EvaluationsPage() {
   );
   const teamById = useMemo(() => new Map(teams.map((t) => [t.id, t])), [teams]);
   // Loaded on demand: the xlsx writer is heavy and only needed here.
-  const exporter = useExport(async () => (await import("@/lib/services/exportService")).exportGradesXlsx());
+  const exporter = useExport(async () => (finale
+    ? (await import("@/lib/services/finaleExport")).exportFinaleXlsx()
+    : (await import("@/lib/services/exportService")).exportGradesXlsx()));
 
   const load = queryState(...queries, accountsQ, ...(finale ? [] : [boardQ]));
   if (load.loading) return <PageLoading />;
@@ -86,7 +88,7 @@ export function EvaluationsPage() {
         eyebrow={finale ? "Finale" : "Administration"}
         title="Notes du jury"
         sub={`Moyenne du duo pour chaque rôle et pour le rapport du défenseur. ${done}/${expected} évaluations saisies.`}
-        right={finale ? undefined : <ExportButton {...exporter} />}
+        right={<ExportButton {...exporter} />}
       />
       {exporter.error && <Alert>{exporter.error}</Alert>}
 
