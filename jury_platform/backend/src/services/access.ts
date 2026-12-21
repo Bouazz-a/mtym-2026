@@ -83,6 +83,19 @@ export async function juryCanAccessFinaleFile(
   return juryJudgesRole(accountId, team, file.problemNumber, true);
 }
 
+// A finale presentation (defender) or synthesis (opponent): the main site
+// stores its day (1 or 2) where a problem would be, so the passage is found
+// by its round, the problem being the one the draw gives that day
+export async function juryCanAccessFinaleDayFile(
+  accountId: string,
+  file: { teamId: string; problemNumber: number },
+  role: "defender" | "opponent",
+): Promise<boolean> {
+  const team = role === "defender" ? { defenderTeamId: file.teamId } : { opponentTeamId: file.teamId };
+  const day = { pool: { round: file.problemNumber, centerDay: { center: "finale" as const } } };
+  return (await db.passage.count({ where: { ...team, ...day, ...passagesJudgedBy(accountId) } })) > 0;
+}
+
 async function juryJudgesRole(accountId: string, team: Prisma.PassageWhereInput, problemNumber: number, finale: boolean) {
   const atFinale: Prisma.PassageWhereInput = { pool: { centerDay: { center: "finale" } } };
   const phase = finale ? atFinale : { NOT: atFinale }; // a qualifier pool may have no day

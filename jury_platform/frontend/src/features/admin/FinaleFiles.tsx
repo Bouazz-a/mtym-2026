@@ -4,7 +4,9 @@ import { PresentationViewer, ReportViewer } from "@/features/shared/ReportViewer
 import { DocumentIcon } from "@/features/shared/icons";
 import { EmptyState, LoadError } from "@/features/shared/widgets";
 import { getFinaleFiles } from "@/lib/repositories/finaleRepository";
-import type { FinaleFiles as TeamFiles } from "@/types";
+import { getPools } from "@/lib/repositories/poolRepository";
+import { inPhase } from "@/lib/services/phase";
+import type { FinaleFiles as TeamFiles, PoolDetails } from "@/types";
 import { QUALIFS_PROBLEMS } from "@/utils/labels";
 
 // The finale's « Affectation des rapports », until its reports are handed
@@ -15,11 +17,21 @@ import { QUALIFS_PROBLEMS } from "@/utils/labels";
 const count = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 const none = <span className="font-open text-xs" style={{ color: "var(--ink-faint)" }}>-</span>;
 
+// The main site files presentations and syntheses by day (1 or 2) where a
+// problem would be: the draw tells which problem the team defends
+// (presentation) or opposes (synthesis) that day
+function dayLabel(pools: PoolDetails[], teamId: string, day: number, role: "defenderTeamId" | "opponentTeamId") {
+  const passage = pools.filter((p) => p.round === day).flatMap((p) => p.passages).find((p) => p[role] === teamId);
+  return passage ? `Tour ${day} : P${passage.problemNumber}` : `Tour ${day}`;
+}
+
 export function FinaleFiles() {
   const filesQ = useQuery({ queryKey: ["finale-files"], queryFn: getFinaleFiles });
-  if (filesQ.isLoading) return <PageLoading />;
-  if (filesQ.isError) return <LoadError onRetry={() => filesQ.refetch()} />;
+  const poolsQ = useQuery({ queryKey: ["pools"], queryFn: () => getPools() });
+  if (filesQ.isLoading || poolsQ.isLoading) return <PageLoading />;
+  if (filesQ.isError || poolsQ.isError) return <LoadError onRetry={() => { void filesQ.refetch(); void poolsQ.refetch(); }} />;
   const teams = filesQ.data ?? [];
+  const pools = inPhase(poolsQ.data ?? [], "finale");
   const total = (key: "finaleReports" | "finalePresentations" | "finaleSyntheses") => teams.reduce((n, t) => n + t[key].length, 0);
 
   return (
@@ -48,7 +60,7 @@ export function FinaleFiles() {
                 </tr>
               </thead>
               <tbody>
-                {teams.map((team) => <Row key={team.id} team={team} />)}
+                {teams.map((team) => <Row key={team.id} team={team} pools={pools} />)}
               </tbody>
             </table>
           </div>
@@ -58,7 +70,7 @@ export function FinaleFiles() {
   );
 }
 
-function Row({ team }: { team: TeamFiles }) {
+function Row({ team, pools }: { team: TeamFiles; pools: PoolDetails[] }) {
   const quad = team.quadrigram;
   return (
     <tr>
@@ -76,12 +88,12 @@ function Row({ team }: { team: TeamFiles }) {
       })}
       <td>
         <Files files={team.finalePresentations} render={(f) => (
-          <PresentationViewer key={f.id} presentationId={f.id} kind="finale" title={`${quad}, présentation du problème ${f.problemNumber}`} label={`P${f.problemNumber}`} />
+          <PresentationViewer key={f.id} presentationId={f.id} kind="finale" title={`${quad}, présentation, ${dayLabel(pools, team.id, f.problemNumber, "defenderTeamId")}`} label={dayLabel(pools, team.id, f.problemNumber, "defenderTeamId")} />
         )} />
       </td>
       <td style={{ borderRight: "none" }}>
         <Files files={team.finaleSyntheses} render={(f) => (
-          <PresentationViewer key={f.id} presentationId={f.id} kind="synthesis" title={`${quad}, synthèse du problème ${f.problemNumber}`} label={`P${f.problemNumber}`} />
+          <PresentationViewer key={f.id} presentationId={f.id} kind="synthesis" title={`${quad}, synthèse, ${dayLabel(pools, team.id, f.problemNumber, "opponentTeamId")}`} label={dayLabel(pools, team.id, f.problemNumber, "opponentTeamId")} />
         )} />
       </td>
     </tr>

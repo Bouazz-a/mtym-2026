@@ -48,8 +48,8 @@ export function OralGrading({ passage, teamById, criteria, refresh, practice = f
               await refresh();
             }}
           >
-            {role === "defender" && <PassageFile team={team} problemNumber={passage.problemNumber} kind={finale ? "finale" : "qualifs"} practice={practice} />}
-            {role === "opponent" && finale && <PassageFile team={team} problemNumber={passage.problemNumber} kind="synthesis" practice={practice} />}
+            {role === "defender" && <PassageFile team={team} problemNumber={passage.problemNumber} round={passage.pool.round} kind={finale ? "finale" : "qualifs"} practice={practice} />}
+            {role === "opponent" && finale && <PassageFile team={team} problemNumber={passage.problemNumber} round={passage.pool.round} kind="synthesis" practice={practice} />}
           </GradingCard>
         );
       })}
@@ -60,14 +60,16 @@ export function OralGrading({ passage, teamById, criteria, refresh, practice = f
 // The file a team filed on the main site for the problem of this passage,
 // when it filed one: the defender's presentation, or at the finale the
 // opponent's synthesis
-function PassageFile({ team, problemNumber, kind, practice }: {
+function PassageFile({ team, problemNumber, round, kind, practice }: {
   team: Team | undefined;
   problemNumber: number;
+  round: number;
   kind: "qualifs" | "finale" | "synthesis";
   practice: boolean;
 }) {
   const files = kind === "qualifs" ? team?.presentations : kind === "finale" ? team?.finalePresentations : team?.finaleSyntheses;
-  const file = files?.find((p) => p.problemNumber === problemNumber);
+  // At the finale the main site files them by day (1 or 2) where a problem would be
+  const file = files?.find((p) => p.problemNumber === (kind === "qualifs" ? problemNumber : round));
   const what = kind === "synthesis" ? "synthèse" : "présentation";
   if (!team || !file) {
     return (
