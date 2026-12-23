@@ -14,7 +14,7 @@
 
 // Incrémenter pour remontrer la visite à tous les jurés (ex. après une grosse
 // mise à jour du guide).
-export const GUIDE_VERSION = 1;
+export const GUIDE_VERSION = 2;
 
 export interface GuideStep {
   anchor?: string;
@@ -163,29 +163,29 @@ export const PRINCIPLES: string[] = [
 // Déroulé d'un passage en qualification régionale (§5.5) — ~63 min
 export const TIMELINE: { step: string; duration: string }[] = [
   { step: "Présentation du jury, rappel des rôles et préparation", duration: "~2 min" },
-  { step: "Présentation de la solution par le défenseur", duration: "10 min" },
-  { step: "Questions de l'opposant au défenseur (avec réponses)", duration: "8 min" },
+  { step: "Présentation de la solution par le défenseur", duration: "15 min" },
+  { step: "Questions de l'opposant au défenseur (avec réponses)", duration: "10 min" },
   { step: "Discours de l'opposant", duration: "1 min" },
   { step: "Réponse du défenseur (facultatif)", duration: "≤ 1 min" },
-  { step: "Questions du rapporteur au défenseur et à l'opposant", duration: "8 min" },
+  { step: "Questions du rapporteur au défenseur et à l'opposant", duration: "10 min" },
   { step: "Discours du rapporteur", duration: "1 min" },
   { step: "Remarques finales du défenseur, puis de l'opposant (facultatif)", duration: "≤ 1 min chacun" },
   { step: "Questions et remarques du jury", duration: "15 min" },
-  { step: "Délibération du jury et notation", duration: "15 min" },
-  { step: "Durée totale estimée", duration: "~63 min" },
+  { step: "Délibération du jury et notation", duration: "20 min" },
+  { step: "Durée totale estimée", duration: "~76 min" },
 ];
 
 export const ROLES: { role: string; text: string }[] = [
   {
-    role: "Défenseur (10 min)",
+    role: "Défenseur (15 min)",
     text: "Présente une synthèse des résultats de son équipe, avec des exemples, schémas et figures plutôt que de longues démonstrations, puis répond aux questions. Il doit rester fidèle au rapport écrit : présenter des résultats majeurs non rédigés est interdit (seules de légères corrections signalées sont admises). À sanctionner : dépassement de temps significatif, résultats inédits, réponses évasives.",
   },
   {
-    role: "Opposant (8 min)",
+    role: "Opposant (10 min)",
     text: "Relève erreurs, imprécisions et points forts par des questions ciblées, puis conclut par un récapitulatif honnête et bienveillant. Interdit : orienter le débat vers sa propre solution ou présenter ses propres résultats. Une opposition agressive ou excessive est sanctionnée.",
   },
   {
-    role: "Rapporteur (8 min)",
+    role: "Rapporteur (10 min)",
     text: "Résume le débat de manière neutre, évalue la pertinence des questions de l'opposant et la clarté des réponses du défenseur, puis pose ses propres questions sur les points majeurs non abordés. À éviter : répéter les critiques de l'opposant, s'arrêter à des détails de forme, ou se substituer à l'opposant.",
   },
 ];
@@ -213,4 +213,4 @@ export const QUESTIONS: string[] = [
 
 // Poules et rotation des rôles (§4.1)
 export const POOLS_NOTE =
-  "Une poule = une journée, 3 ou 4 équipes. Les rôles tournent à chaque passage : dans une poule de 4, l'équipe sans rôle reste hors de la salle (elle n'est pas notée).";
+  "Une poule = une journée, 3 équipes. Les rôles tournent à chaque passage";
