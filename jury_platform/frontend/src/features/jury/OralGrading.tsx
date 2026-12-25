@@ -6,6 +6,8 @@ import { getOralEvaluations, saveOralEvaluation } from "@/lib/repositories/evalu
 import { oralCriteria } from "@/lib/services/gradingService";
 import type { Team } from "@/types";
 import { GradingCard } from "./GradingCard";
+import { RoleTimer } from "./RoleTimer";
+import { ROLE_MINUTES } from "./timerClock";
 import { TeamHeader } from "./TeamHeader";
 import type { PassageData } from "./passageContext";
 
@@ -48,6 +50,7 @@ export function OralGrading({ passage, teamById, criteria, refresh, practice = f
               await refresh();
             }}
           >
+            <RoleTimer storageKey={`timer:${passage.id}:${role}`} minutes={ROLE_MINUTES[role]} />
             {role === "defender" && <PassageFile team={team} problemNumber={passage.problemNumber} round={passage.pool.round} kind={finale ? "finale" : "qualifs"} practice={practice} />}
             {role === "opponent" && finale && <PassageFile team={team} problemNumber={passage.problemNumber} round={passage.pool.round} kind="synthesis" practice={practice} />}
           </GradingCard>
