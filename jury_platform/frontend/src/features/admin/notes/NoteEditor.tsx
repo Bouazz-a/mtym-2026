@@ -94,7 +94,6 @@ function EditModal({ note, onClose }: { note: EditableNote; onClose: () => void 
           }
           criteria={note.criteria}
           saved={note.evaluation}
-          outOf={note.kind === "report" ? 20 : undefined}
           onDirtyChange={setDirty}
           onSave={async (input) => {
             await (note.kind === "oral" ? updateOralEvaluation : finale ? updateFinaleReportEvaluation : updateReportEvaluation)(note.evaluation.id, input);

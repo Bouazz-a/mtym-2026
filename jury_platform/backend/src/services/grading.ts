@@ -38,7 +38,7 @@ type SavedGrade = { criterionId: string; score: number; remark?: string | null }
 export const frNumber = (n: number) => String(Math.round(n * 100) / 100).replace(".", ",");
 
 // Σ score × coefficient over the grid, out of the grid's maximum (Σ positive
-// coefficients), or brought back to `outOf` (written reports: 20)
+// coefficients), or brought back to `outOf` (the routes: 20)
 export function noteOf(grades: SavedGrade[], criteria: GridCriterion[], outOf?: number): { total: number; max: number } {
   const coefficient = new Map(criteria.map((c) => [c.id, c.coefficient]));
   const total = grades.reduce((s, g) => s + g.score * (coefficient.get(g.criterionId) ?? 0), 0);

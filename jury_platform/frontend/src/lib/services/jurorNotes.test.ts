@@ -58,10 +58,10 @@ describe("what each juror did", () => {
     expect(ana.all).toEqual({ done: 3, expected: 4 });
   });
 
-  it("reads each note out of its grid, a written report out of 20", () => {
+  it("reads each note out of 20, oral or written", () => {
     const [defense, , reporter, written] = sheet("ana").tasks;
-    expect([defense.total, defense.max, defense.percent, defense.remark]).toEqual([8, 10, 80, "Solide"]);
-    expect([reporter.total, reporter.max, reporter.percent, reporter.evaluation]).toEqual([null, 10, null, null]);
+    expect([defense.total, defense.max, defense.percent, defense.remark]).toEqual([16, 20, 80, "Solide"]);
+    expect([reporter.total, reporter.max, reporter.percent, reporter.evaluation]).toEqual([null, 20, null, null]);
     expect([written.total, written.max, written.percent]).toEqual([10, 20, 50]);
   });
 

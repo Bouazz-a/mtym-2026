@@ -17,9 +17,9 @@ import { passageResults, percent, teamResults, writtenReportNotes, type NoteSet 
 // exportService — the grades workbook (admin). Every sheet carries readable
 // keys (center, day, pool and passage labels, quadrigrams, juror names) so
 // sheets can be joined without ids.
-//   Passages       one row per passage: duo, the three oral notes, the report note (/20)
+//   Passages       one row per passage: duo, the three oral notes, the report note (all /20)
 //   Équipes        one row per team: its notes as defender/opponent/reporter + written
-//                  reports (raw — reports out of 20 — and in %) and its final grade
+//                  reports (out of 20 and in %) and its final grade
 //   Notes orales   one row per juror × team × criterion
 //   Notes rapports one row per juror × report × criterion
 // and the journal of admin changes (exportJournalXlsx).

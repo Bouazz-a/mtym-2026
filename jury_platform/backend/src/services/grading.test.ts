@@ -15,7 +15,7 @@ describe("a juror's note, for the journal", () => {
     expect(noteOf([], GRID)).toEqual({ total: 0, max: 16 });
   });
 
-  it("brings a written report's note back to 20", () => {
+  it("brings a note back to 20", () => {
     expect(noteOf([{ criterionId: "a", score: 1 }, { criterionId: "b", score: 1 }], GRID, 20)).toEqual({ total: 20, max: 20 });
     expect(noteOf([{ criterionId: "a", score: 0.5 }], GRID, 20)).toEqual({ total: 6.25, max: 20 });
     expect(noteOf([{ criterionId: "a", score: 1 }], [], 20)).toEqual({ total: 0, max: 0 }); // no grid: nothing to scale

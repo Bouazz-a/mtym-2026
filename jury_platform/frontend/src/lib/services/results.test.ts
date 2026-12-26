@@ -1,5 +1,5 @@
-import type { Criterion, PoolDetails, ReportEvaluation, Team } from "@/types";
-import { finalGrade, finaleTeamResults, outOf20, percent, teamResults, writtenReportNotes, type NoteSet, type PassageResult } from "./results";
+import type { Criterion, OralEvaluation, PoolDetails, ReportEvaluation, Team } from "@/types";
+import { finalGrade, finaleTeamResults, outOf20, passageResults, percent, teamResults, writtenReportNotes, type NoteSet, type PassageResult } from "./results";
 
 const WEIGHTS = { defender: 9, opponent: 3, reporter: 2, report: 5 };
 const set = (teamId: string, average: number | null, max = 10): NoteSet => ({ teamId, max, notes: [], average });
@@ -129,5 +129,22 @@ describe("the finale's results", () => {
     const a = byTeam(finaleTeamResults([r1, r2, r3], WEIGHTS)).get("A")!;
     // (9×80 + 3×50 + 2×100 + 5×50) / 19
     expect(a.final).toBeCloseTo((720 + 150 + 200 + 250) / 19);
+  });
+});
+
+describe("a passage's notes", () => {
+  it("reads an oral note out of 20, whatever its grid adds up to, malus included", () => {
+    const grid = [
+      { id: "d1", coefficient: 10, type: "oral", role: "defender", order: 1 },
+      { id: "dm", coefficient: -5, type: "oral", role: "defender", order: 2 },
+    ] as Criterion[];
+    const pool = { passages: [{ id: "p", problemNumber: 1, defenderTeamId: "A", opponentTeamId: "B", reporterTeamId: "C", duo: null }] } as unknown as PoolDetails;
+    const oral = [
+      { juryId: "j1", passageId: "p", teamId: "A", globalRemark: null, grades: [{ criterionId: "d1", score: 1 }] },
+      { juryId: "j2", passageId: "p", teamId: "A", globalRemark: null, grades: [{ criterionId: "d1", score: 1 }, { criterionId: "dm", score: 1 }] },
+    ] as unknown as OralEvaluation[];
+    const [{ oral: { defender } }] = passageResults([pool], grid, oral, []);
+    expect([defender.max, defender.notes.map((n) => n.total), defender.average]).toEqual([20, [20, 10], 15]);
+    expect(percent(defender)).toBe(75);
   });
 });

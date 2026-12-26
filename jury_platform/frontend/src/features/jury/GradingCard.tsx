@@ -42,7 +42,6 @@ export function GradingCard({
   disabledHint,
   practice = false,
   tourAnchors = false,
-  outOf,
   draftKey,
   onSave,
   onDirtyChange,
@@ -55,7 +54,6 @@ export function GradingCard({
   disabledHint?: string;
   practice?: boolean; // the guide's practice passage: saving sends nothing
   tourAnchors?: boolean; // the card the guide's steps point at
-  outOf?: number; // show the note rescaled out of this (written reports: 20) instead of the grid's total
   draftKey?: string; // names this grid's unsaved grades in the browser (none: they aren't kept)
   onSave: (input: GradingInput) => Promise<unknown>;
   onDirtyChange?: (dirty: boolean) => void; // told when grades are changed, and when they are saved
@@ -149,16 +147,14 @@ export function GradingCard({
       <div className="px-5 py-4 flex items-start justify-between gap-3" style={{ borderBottom: "2px solid var(--forest)" }}>
         <div className="min-w-0">{header}</div>
         <span data-tour={tourAnchors ? "note" : undefined} className="shrink-0 text-right">
-          {outOf && note.maxTotal > 0 ? (
+          {note.maxTotal > 0 && (
             <>
-              <NotePill note={(note.total / note.maxTotal) * outOf} label={`Note / ${outOf}`} max={outOf} negative={malus} />
+              <NotePill note={(note.total / note.maxTotal) * 20} label="Note / 20" max={20} negative={malus} />
               {/* The criteria's points, which the note brings back to 20 */}
               <span className="block mt-1 font-mont text-xs tabular-nums" style={{ color: "var(--ink-soft)", fontWeight: 700 }}>
                 {frNote(note.total)} / {frNote(note.maxTotal)} pts de la grille
               </span>
             </>
-          ) : (
-            <NotePill note={note.total} label={`Note / ${frNote(note.maxTotal)}`} max={note.maxTotal} negative={malus} />
           )}
         </span>
       </div>

@@ -13,7 +13,7 @@ import { GRADED_ROLES } from "./results";
 
 type GradedRole = (typeof GRADED_ROLES)[number];
 
-const REPORT_OUT_OF = 20; // a written report reads out of 20, whatever its grid adds up to
+const OUT_OF = 20; // every note reads out of 20, whatever its grid adds up to
 
 interface TaskBase {
   key: string;
@@ -96,13 +96,13 @@ export function jurorSheets(
     const on = oralsOn.get(`${slot.passage.id}:${teamId}`) ?? [];
     const evaluation = on.find((e) => e.juryId === jurorId) ?? null;
     const grid = oralGrid[role];
-    const note = evaluation ? weightedNote(evaluation.grades, grid) : null;
+    const percent = evaluation ? pct(evaluation.grades, grid) : null;
     return {
       key: `oral:${slot.passage.id}:${teamId}`,
       kind: "oral", origin, role, teamId, ...slot, evaluation,
-      total: note ? note.total : null,
-      max: weightedNote([], grid).maxTotal,
-      percent: evaluation ? pct(evaluation.grades, grid) : null,
+      total: percent === null ? null : (percent / 100) * OUT_OF,
+      max: OUT_OF,
+      percent,
       others: mean(on.filter((e) => e.juryId !== jurorId).flatMap((e) => pct(e.grades, grid) ?? [])),
       remark: evaluation?.globalRemark ?? null,
       countsZero: false,
@@ -120,8 +120,8 @@ export function jurorSheets(
     return {
       key: `report:${teamId}:${problemNumber}`,
       kind: "report", origin, teamId, problemNumber, passage: slot?.passage ?? null, pool: slot?.pool ?? null, evaluation,
-      total: percent === null ? null : (percent / 100) * REPORT_OUT_OF,
-      max: REPORT_OUT_OF,
+      total: percent === null ? null : (percent / 100) * OUT_OF,
+      max: OUT_OF,
       percent,
       others: mean(on.filter((e) => e.juryId !== jurorId).flatMap((e) => pct(e.grades, grid) ?? [])),
       remark: evaluation?.globalRemark ?? null,

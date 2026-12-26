@@ -121,7 +121,7 @@ export const PRACTICE_STEPS: GuideStep[] = [
   {
     anchor: "note",
     title: "La note en direct",
-    text: "Le total de la grille se met à jour pendant la saisie.",
+    text: "La note, ramenée sur 20, se met à jour pendant la saisie. Le total des points de la grille est écrit dessous.",
   },
   {
     anchor: "save",

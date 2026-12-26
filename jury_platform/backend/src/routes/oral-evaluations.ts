@@ -76,6 +76,7 @@ router.post("/", ...jurorOnly, asyncRoute(async (req, res) => {
 // ─── An admin corrects or removes a juror's note ──────────────────────
 // Whatever the note was goes to the journal, criterion by criterion.
 
+const OUT_OF = 20; // how an oral note is read, whatever its grid adds up to
 const ROLE_NAMES: Record<string, string> = { defender: "défenseur", opponent: "opposant", reporter: "rapporteur" };
 
 // The oral grids of a passage's event
@@ -119,12 +120,12 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
       });
     }
     const saved = await tx.oralEvaluation.findUniqueOrThrow({ where: { id: evaluation.id }, include: { grades: true } });
-    const [before, after] = [noteOf(evaluation.grades, criteria), noteOf(saved.grades, criteria)];
+    const [before, after] = [noteOf(evaluation.grades, criteria, OUT_OF), noteOf(saved.grades, criteria, OUT_OF)];
     await audit(tx, req.user!, {
       category: "Notes",
       action: "oral.update",
       summary: `Note d'oral de ${juror} modifiée : ${subject}, ${frNumber(before.total)} devient ${frNumber(after.total)} sur ${frNumber(after.max)}`,
-      details: { avant: noteDetails(evaluation, criteria), après: noteDetails(saved, criteria) },
+      details: { avant: noteDetails(evaluation, criteria, OUT_OF), après: noteDetails(saved, criteria, OUT_OF) },
     });
     return saved;
   });
@@ -135,14 +136,14 @@ router.put("/:id", ...adminOnly, asyncRoute(async (req, res) => {
 router.delete("/:id", ...adminOnly, asyncRoute(async (req, res) => {
   const { evaluation, criteria, juror, subject } = await findNoteOrThrow(req.params.id);
   await assertPassageWritable(db, evaluation.passageId);
-  const { total, max } = noteOf(evaluation.grades, criteria);
+  const { total, max } = noteOf(evaluation.grades, criteria, OUT_OF);
   await db.$transaction(async (tx) => {
     await tx.oralEvaluation.delete({ where: { id: evaluation.id } });
     await audit(tx, req.user!, {
       category: "Notes",
       action: "oral.delete",
       summary: `Note d'oral de ${juror} supprimée : ${subject} (${frNumber(total)} sur ${frNumber(max)})`,
-      details: { supprimée: noteDetails(evaluation, criteria) },
+      details: { supprimée: noteDetails(evaluation, criteria, OUT_OF) },
     });
   });
   res.status(204).send();

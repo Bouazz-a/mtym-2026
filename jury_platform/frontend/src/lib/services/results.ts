@@ -17,7 +17,7 @@ interface JurorNote {
 
 export interface NoteSet {
   teamId: string;
-  max: number; // the grid's maximum: Σ positive coefficients (orals), 20 (written reports)
+  max: number; // 20, or 0 when the grid has no criteria
   notes: JurorNote[];
   average: number | null; // null until someone graded
 }
@@ -26,7 +26,7 @@ export interface PassageResult {
   pool: PoolDetails;
   passage: PassageDetails;
   oral: Record<GradedRole, NoteSet>;
-  report: NoteSet; // the defender's report, for the defended problem (out of 20)
+  report: NoteSet; // the defender's report, for the defended problem
   expected: number; // evaluations the duo owes: each of its jurors × (3 orals + 1 report)
   done: number;
 }
@@ -43,7 +43,7 @@ function noteSet(
   }));
   const max = weightedNote([], grid).maxTotal;
   const average = notes.length ? notes.reduce((s, n) => s + n.total, 0) / notes.length : null;
-  return { teamId, max, notes, average };
+  return outOf20({ teamId, max, notes, average });
 }
 
 export function passageResults(
@@ -61,11 +61,11 @@ export function passageResults(
           return [role, noteSet(teamId, oralCriteria(criteria, role), evals)];
         }),
       ) as Record<GradedRole, NoteSet>;
-      const reportSet = outOf20(noteSet(
+      const reportSet = noteSet(
         passage.defenderTeamId,
         reportCriteria(criteria, passage.problemNumber),
         report.filter((e) => e.teamId === passage.defenderTeamId && e.problemNumber === passage.problemNumber),
-      ));
+      );
       const done = GRADED_ROLES.reduce((s, r) => s + oralSets[r].notes.length, 0) + reportSet.notes.length;
       const jurors = passage.duo?.members.length ?? 2;
       return { pool, passage, oral: oralSets, report: reportSet, expected: jurors * 4, done };
@@ -118,8 +118,8 @@ export function finalGrade(notes: Record<FinalPart, NoteSet | null>, weights: Re
   return parts.reduce((s, p) => s + p.weight * p.value!, 0) / total;
 }
 
-// A written report's note is out of 20, whatever its grid's coefficients add
-// up to: the same note set, rescaled.
+// Every note is out of 20, oral or written, whatever its grid's coefficients
+// add up to: the same note set, rescaled.
 export function outOf20(set: NoteSet): NoteSet {
   if (set.max <= 0) return set;
   const k = 20 / set.max;
@@ -199,7 +199,7 @@ export function writtenReportNotes(
           continue;
         }
         submitted++;
-        const set = outOf20(noteSet(team.id, grid, report.filter((e) => e.teamId === team.id && e.problemNumber === problem)));
+        const set = noteSet(team.id, grid, report.filter((e) => e.teamId === team.id && e.problemNumber === problem));
         if (set.average === null) continue; // not graded yet
         graded++;
         sum += w * set.average;

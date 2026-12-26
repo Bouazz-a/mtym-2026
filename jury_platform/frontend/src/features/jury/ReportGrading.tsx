@@ -84,7 +84,6 @@ export function ReportWorkspace({
         header={header}
         criteria={reportCriteria(criteria, problemNumber)}
         saved={saved}
-        outOf={20}
         disabled={!report}
         disabledHint="Aucun rapport déposé pour ce problème : rien à noter pour l'instant."
         practice={practice}

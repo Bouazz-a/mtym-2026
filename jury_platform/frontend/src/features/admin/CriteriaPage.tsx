@@ -80,14 +80,13 @@ export function CriteriaPage() {
           {finale && (
             <div>
               <PartTitle>Partie A, notée aux qualifications (non notée à la finale)</PartTitle>
-              <CriterionGroup criteria={partA} outOf20 readOnly />
+              <CriterionGroup criteria={partA} readOnly />
             </div>
           )}
           <div>
             {finale && <PartTitle>Partie B, notée à la finale</PartTitle>}
             <CriterionGroup
               criteria={reportCriteria}
-              outOf20
               onAdd={() => run(() => createCriterion({
                 label: "Nouveau critère", coefficient: 1, type: "report", problemNumber: problem, order: nextOrder(reportCriteria), phase,
               }))}
@@ -329,7 +328,7 @@ function CopyGrid({ from, all, onCopied }: { from: number; all: Criterion[]; onC
 
 // ─── Criterion group ──────────────────────────────────────────────────
 
-function CriterionGroup({ criteria, onAdd, outOf20 = false, readOnly = false }: { criteria: Criterion[]; onAdd?: () => void; outOf20?: boolean; readOnly?: boolean }) {
+function CriterionGroup({ criteria, onAdd, readOnly = false }: { criteria: Criterion[]; onAdd?: () => void; readOnly?: boolean }) {
   const totalCoef = criteria.reduce((s, c) => s + Math.max(c.coefficient, 0), 0);
   return (
     <BrutalCard className="overflow-hidden">
@@ -340,7 +339,7 @@ function CriterionGroup({ criteria, onAdd, outOf20 = false, readOnly = false }: 
         <span className="font-mont text-tiny uppercase tracking-widest" style={{ color: "var(--forest)", fontWeight: 900 }}>
           {criteria.length} critère{criteria.length > 1 ? "s" : ""}
         </span>
-        <Badge tone="neutral">Total des coefficients : {String(totalCoef).replace(".", ",")}{outOf20 && totalCoef > 0 ? ", note ramenée sur 20" : ""}</Badge>
+        <Badge tone="neutral">Total des coefficients : {String(totalCoef).replace(".", ",")}{totalCoef > 0 ? ", note ramenée sur 20" : ""}</Badge>
       </div>
 
       {criteria.length === 0 ? (
