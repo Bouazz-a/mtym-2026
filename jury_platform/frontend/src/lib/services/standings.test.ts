@@ -1,6 +1,6 @@
 import type { PoolDetails } from "@/types";
 import { finalGrade, type FinalPart, type NoteSet, type PassageResult, type TeamResult } from "./results";
-import { agreement, jurorAgreement, notePoints, oralGrade, partInfluence, standings, topShift, widestGaps } from "./standings";
+import { agreement, jurorAgreement, notePoints, oralGrade, partInfluence, standings, teamJurorGaps, topShift, widestGaps } from "./standings";
 
 const WEIGHTS: Record<FinalPart, number> = { defender: 9, opponent: 3, reporter: 2, report: 5 };
 
@@ -148,5 +148,21 @@ describe("the jurors of a duo", () => {
     expect(report.gaps).toEqual([{ key: "P1:report", teamId: "A", passage: "P1", jurors: 2, gap: 15 }]);
     // A single juror, or none: nothing to compare
     expect(opponent).toEqual({ part: "opponent", gaps: [], summary: null });
+  });
+});
+
+describe("the jurors inside one team", () => {
+  const notes = (teamId: string, ...percents: number[]): NoteSet =>
+    ({ teamId, max: 20, notes: percents.map((p, i) => ({ juryId: `J${i}`, total: p / 5, globalRemark: null })), average: null });
+  const passage = (label: string, round: number, defender: NoteSet, report: NoteSet): PassageResult =>
+    ({ pool: { round }, passage: { id: label, label }, oral: { defender, opponent: notes("X"), reporter: notes("Y") }, report }) as unknown as PassageResult;
+
+  it("gives each performance its jurors' notes and the gap between them, round 1 first", () => {
+    const gaps = teamJurorGaps([passage("B1P1", 2, notes("A", 80, 75), notes("A")), passage("A1P1", 1, notes("A", 40, 62), notes("A", 50))]).get("A")!;
+    expect(gaps.defender.map((p) => [p.round, p.passage, p.gap])).toEqual([[1, "A1P1", 22], [2, "B1P1", 5]]);
+    expect(gaps.defender[0].notes).toEqual([{ juryId: "J0", percent: 40 }, { juryId: "J1", percent: 62 }]);
+    // a single juror: a note, nothing to compare; no note at all: left out
+    expect(gaps.report).toEqual([{ round: 1, passage: "A1P1", notes: [{ juryId: "J0", percent: 50 }], gap: null }]);
+    expect(gaps.opponent).toEqual([]);
   });
 });

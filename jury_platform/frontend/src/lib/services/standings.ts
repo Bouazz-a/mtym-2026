@@ -203,3 +203,35 @@ export function jurorAgreement(results: PassageResult[]): PartAgreement[] {
     return { part, gaps, summary: summarize(gaps.map((g) => g.gap)) };
   });
 }
+
+// Inside one team (Résultats of the finale): for each part, its
+// performances (a role in a passage, or that passage's report) with every
+// juror's note and the gap between the highest and the lowest, in points of
+// %. How well the two rounds went doesn't count in a gap, only the jurors.
+export interface TeamPerformance {
+  round: number;
+  passage: string;
+  notes: { juryId: string; percent: number }[];
+  gap: number | null; // null with a single juror
+}
+
+export function teamJurorGaps(results: PassageResult[]): Map<string, Record<FinalPart, TeamPerformance[]>> {
+  const byTeam = new Map<string, Record<FinalPart, TeamPerformance[]>>();
+  for (const r of results) {
+    for (const part of FINAL_PARTS) {
+      const set = part === "report" ? r.report : r.oral[part];
+      if (set.max <= 0 || set.notes.length === 0) continue;
+      if (!byTeam.has(set.teamId)) byTeam.set(set.teamId, { defender: [], opponent: [], reporter: [], report: [] });
+      const notes = set.notes.map((n) => ({ juryId: n.juryId, percent: (n.total / set.max) * 100 }));
+      const percents = notes.map((n) => n.percent);
+      byTeam.get(set.teamId)![part].push({
+        round: r.pool.round,
+        passage: r.passage.label,
+        notes,
+        gap: notes.length >= 2 ? Math.max(...percents) - Math.min(...percents) : null,
+      });
+    }
+  }
+  for (const parts of byTeam.values()) for (const list of Object.values(parts)) list.sort((a, b) => a.round - b.round);
+  return byTeam;
+}
